@@ -6,6 +6,8 @@
  *
  * 脚本不携带任何身份或密钥：窗口首次打开时 iframe 请求 OA 服务端 hostUrl，由 OA 校验登录、签发断言、
  * 换取一次性 launch_code 后 302 到 Agent 对话页。保持 ES5 语法以兼容老旧 OA 浏览器。
+ *
+ * 悬浮钮头像与对话页共用 branding/assistant-avatar.png（相对本脚本目录；换图替换该文件即可）。
  */
 (function () {
   if (window.__oaAgentEmbedLoaded) return
@@ -22,13 +24,33 @@
   var height = cfg.height || '40rem'
   var right = cfg.right || '1.5rem'
   var bottom = cfg.bottom || '1.5rem'
+  /** 与对话页共用：public/branding/assistant-avatar.png；须相对 embed.js 解析，避免落到 OA 域名 */
+  var avatarUrl = resolveAvatarUrl()
   /** 重新进入最短间隔，避免连点并发换码导致「助手暂不可用」 */
   var RELAUNCH_COOLDOWN_MS = 2000
 
+  function resolveAvatarUrl() {
+    var script = document.currentScript
+    var src = script && script.src ? script.src : ''
+    if (!src) {
+      var list = document.getElementsByTagName('script')
+      for (var i = list.length - 1; i >= 0; i--) {
+        var s = list[i].src || ''
+        if (/embed\.js(\?|#|$)/.test(s)) {
+          src = s
+          break
+        }
+      }
+    }
+    var base = src ? src.replace(/[^\/]+(\?.*)?(#.*)?$/, '') : ''
+    return base + 'branding/assistant-avatar.png'
+  }
+
   var css =
     '#oa-agent-bubble-button{position:fixed;right:' + right + ';bottom:' + bottom + ';width:52px;height:52px;' +
-    'border-radius:50%;border:0;background:' + color + ';color:#fff;cursor:pointer;z-index:2147483646;' +
-    'box-shadow:0 4px 12px rgba(0,0,0,.25);font-size:24px;line-height:52px;padding:0}' +
+    'border-radius:50%;border:0;background:#fff;cursor:pointer;z-index:2147483646;' +
+    'box-shadow:0 4px 12px rgba(0,0,0,.25);padding:0;overflow:hidden;line-height:0}' +
+    '#oa-agent-bubble-button img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}' +
     '#oa-agent-bubble-window{position:fixed;right:' + right + ';bottom:calc(' + bottom + ' + 64px);width:' + width +
     ';height:' + height + ';max-height:calc(100vh - 100px);max-width:calc(100vw - 2rem);background:#fff;' +
     'border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.25);z-index:2147483647;display:none;overflow:hidden;' +
@@ -60,7 +82,8 @@
     else style.appendChild(document.createTextNode(css))
     document.getElementsByTagName('head')[0].appendChild(style)
 
-    var button = el('button', { id: 'oa-agent-bubble-button', type: 'button', title: title, 'aria-label': title }, '\uD83D\uDCAC')
+    var button = el('button', { id: 'oa-agent-bubble-button', type: 'button', title: title, 'aria-label': title })
+    button.appendChild(el('img', { src: avatarUrl, alt: '', width: '52', height: '52' }))
     var win = el('div', { id: 'oa-agent-bubble-window', role: 'dialog', 'aria-label': title })
     var head = el('div', { 'class': 'oa-agent-head' })
     var actions = el('span', {})
