@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from 'vue'
+import { ASSISTANT_AVATAR_ALT, ASSISTANT_AVATAR_URL } from '../../shared/branding'
 import UserMessage from './UserMessage.vue'
 import AssistantMessage from './AssistantMessage.vue'
 import WelcomeScreen from './WelcomeScreen.vue'
@@ -83,7 +84,9 @@ defineExpose({ scrollToBottom })
         </template>
 
         <div v-if="sending && !messages[messages.length - 1]?.streaming" class="thinking">
-          <div class="avatar">AI</div>
+          <div class="avatar" aria-hidden="true">
+            <img :src="ASSISTANT_AVATAR_URL" :alt="ASSISTANT_AVATAR_ALT" width="28" height="28" />
+          </div>
           <div class="dots" aria-label="正在理解"><span /><span /><span /></div>
           <span class="label">正在理解你的需求…</span>
         </div>
@@ -119,14 +122,15 @@ defineExpose({ scrollToBottom })
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: var(--ds-brand);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  overflow: hidden;
+  background: #fff;
   flex-shrink: 0;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 .label {
   color: var(--ds-muted);
