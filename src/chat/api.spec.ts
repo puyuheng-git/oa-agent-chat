@@ -275,6 +275,26 @@ describe('chat api', () => {
     expect(mapped[1].attachments).toBeUndefined()
   })
 
+  it('历史用户消息含页面快照时剥离 JSON 并标记 pageAttached', () => {
+    const wire =
+      '帮我处理这条\n\n<!-- OA_PAGE_SNAPSHOT_V1 -->\n```json\n{"page":{"title":"我的工作"}}\n```\n<!-- /OA_PAGE_SNAPSHOT_V1 -->'
+    const mapped = mapThreadMessages([
+      {
+        message_id: 'u_page',
+        role: 'user',
+        content: wire,
+        reply_type: null,
+        data: null,
+        created_at: '2026-01-01T00:00:00Z',
+        run_id: null,
+      },
+    ])
+    expect(mapped).toHaveLength(1)
+    expect(mapped[0].text).toBe('帮我处理这条')
+    expect(mapped[0].pageAttached).toBe(true)
+    expect(mapped[0].text.includes('OA_PAGE_SNAPSHOT')).toBe(false)
+  })
+
   it('记忆 API 映射与 Bearer 鉴权', async () => {
     const fn = mockFetch([
       { ticket: 't-mem', expires_in: 1800, display_name: '李四', thread_id: 'thr_1' },

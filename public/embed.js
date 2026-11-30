@@ -46,13 +46,21 @@
     return base + 'branding/assistant-avatar.png'
   }
 
+  var BTN_SIZE = 52
+  var DRAG_THRESHOLD = 5
+  var POS_STORAGE_KEY = 'oa-agent-bubble-pos'
+
   var css =
-    '#oa-agent-bubble-button{position:fixed;right:' + right + ';bottom:' + bottom + ';width:52px;height:52px;' +
-    'border-radius:50%;border:0;background:#fff;cursor:pointer;z-index:2147483646;' +
-    'box-shadow:0 4px 12px rgba(0,0,0,.25);padding:0;overflow:hidden;line-height:0}' +
-    '#oa-agent-bubble-button img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}' +
-    '#oa-agent-bubble-window{position:fixed;right:' + right + ';bottom:calc(' + bottom + ' + 64px);width:' + width +
-    ';height:' + height + ';max-height:calc(100vh - 100px);max-width:calc(100vw - 2rem);background:#fff;' +
+    '#oa-agent-bubble-button{position:fixed;right:' + right + ';bottom:' + bottom + ';width:' + BTN_SIZE + 'px;height:' + BTN_SIZE + 'px;' +
+    'border-radius:50%;border:0;background:#fff;cursor:grab;z-index:2147483646;' +
+    'box-shadow:0 4px 12px rgba(0,0,0,.25);padding:0;overflow:hidden;line-height:0;' +
+    'touch-action:none;-webkit-user-select:none;user-select:none}' +
+    '#oa-agent-bubble-button.oa-agent-dragging{cursor:grabbing}' +
+    '#oa-agent-bubble-button img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%;' +
+    'pointer-events:none;-webkit-user-drag:none}' +
+    '#oa-agent-bubble-window{position:fixed;left:50%;top:50%;right:auto;bottom:auto;' +
+    '-webkit-transform:translate(-50%,-50%);transform:translate(-50%,-50%);' +
+    'width:' + width + ';height:' + height + ';max-height:calc(100vh - 2rem);max-width:calc(100vw - 2rem);background:#fff;' +
     'border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.25);z-index:2147483647;display:none;overflow:hidden;' +
     'flex-direction:column}' +
     '#oa-agent-bubble-window.oa-agent-open{display:flex}' +
@@ -62,14 +70,28 @@
     'font-size:16px;margin-left:8px;padding:0 4px}' +
     '#oa-agent-bubble-window .oa-agent-head button:disabled{opacity:.45;cursor:default}' +
     '#oa-agent-bubble-window iframe{flex:1;width:100%;border:0}' +
-    '@media (max-width:640px){#oa-agent-bubble-window{right:0;bottom:0;width:100vw;height:100vh;max-height:none;' +
-    'max-width:none;border-radius:0}}'
+    '@media (max-width:640px){#oa-agent-bubble-window{left:0;top:0;right:0;bottom:0;' +
+    '-webkit-transform:none;transform:none;width:100vw;height:100vh;max-height:none;max-width:none;border-radius:0}}'
 
   function el(tag, attrs, text) {
     var node = document.createElement(tag)
     for (var k in attrs) if (attrs.hasOwnProperty(k)) node.setAttribute(k, attrs[k])
     if (text) node.appendChild(document.createTextNode(text))
     return node
+  }
+
+  /** 兼容不支持 addEventListener options 对象的老浏览器 */
+  function on(target, type, fn, opts) {
+    if (!target.addEventListener) return
+    try {
+      target.addEventListener(type, fn, opts || false)
+    } catch (e) {
+      target.addEventListener(type, fn, false)
+    }
+  }
+
+  function off(target, type, fn) {
+    if (target.removeEventListener) target.removeEventListener(type, fn, false)
   }
 
   function launchUrl() {
@@ -149,15 +171,200 @@
       frame.src = launchUrl()
     }
 
-    button.onclick = function () {
-      if (win.className === 'oa-agent-open') hide()
-      else open()
-    }
     close.onclick = hide
     reload.onclick = relaunch
 
+    /** 拆掉 iframe，下次打开会重新走 hostUrl 换码（会话失效后「回 OA」用） */
+    function disposeFrame() {
+      if (cooldownTimer) {
+        window.clearTimeout(cooldownTimer)
+        cooldownTimer = null
+      }
+      setReloadBusy(false)
+      if (!frame) return
+      try {
+        if (frame.parentNode) frame.parentNode.removeChild(frame)
+      } catch (e) { /* ignore */ }
+      frame = null
+    }
+
+    /**
+     * 对话壳 postMessage（见 README §6.4 / oa-relay.ts）：
+     * - relaunch：先 ack 再刷新 iframe（重新进入）
+     * - back-to-oa：销毁会话 iframe 并关闭挂件（回 OA）
+     */
+    on(window, 'message', function (ev) {
+      var data = ev.data
+      if (!data || typeof data !== 'object') return
+      if (!frame || ev.source !== frame.contentWindow) return
+      var type = data.type
+      if (type === 'oa-agent-chat:relaunch') {
+        try {
+          if (ev.source && ev.source.postMessage) {
+            ev.source.postMessage({ type: 'oa-agent-chat:relaunch-ack' }, ev.origin || '*')
+          }
+        } catch (e) { /* 跨域/已卸载忽略 */ }
+        relaunch()
+        return
+      }
+      if (type === 'oa-agent-chat:back-to-oa') {
+        disposeFrame()
+        hide()
+      }
+    }, false)
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v))
+    }
+
+    function viewport() {
+      return {
+        w: window.innerWidth || document.documentElement.clientWidth || 0,
+        h: window.innerHeight || document.documentElement.clientHeight || 0
+      }
+    }
+
+    /** 仅移动悬浮钮；对话窗固定居中，不跟随 */
+    function applyBubblePosition(left, top) {
+      var vp = viewport()
+      left = clamp(left, 0, Math.max(0, vp.w - BTN_SIZE))
+      top = clamp(top, 0, Math.max(0, vp.h - BTN_SIZE))
+      button.style.left = left + 'px'
+      button.style.top = top + 'px'
+      button.style.right = 'auto'
+      button.style.bottom = 'auto'
+      return { left: left, top: top }
+    }
+
+    function savePosition(pos) {
+      try {
+        if (window.localStorage) {
+          window.localStorage.setItem(POS_STORAGE_KEY, JSON.stringify(pos))
+        }
+      } catch (e) { /* 隐私模式等忽略 */ }
+    }
+
+    function loadSavedPosition() {
+      try {
+        if (!window.localStorage) return null
+        var raw = window.localStorage.getItem(POS_STORAGE_KEY)
+        if (!raw) return null
+        var pos = JSON.parse(raw)
+        if (pos && typeof pos.left === 'number' && typeof pos.top === 'number') return pos
+      } catch (e) { /* ignore */ }
+      return null
+    }
+
+    function defaultPosition() {
+      var vp = viewport()
+      var rightPx = parseFloat(right) || 24
+      var bottomPx = parseFloat(bottom) || 24
+      // rem 按 16px 粗估；数值配置（如 1.5rem / 24）均可落到可用坐标
+      if (String(right).indexOf('rem') >= 0) rightPx = rightPx * 16
+      if (String(bottom).indexOf('rem') >= 0) bottomPx = bottomPx * 16
+      return {
+        left: Math.max(0, vp.w - BTN_SIZE - rightPx),
+        top: Math.max(0, vp.h - BTN_SIZE - bottomPx)
+      }
+    }
+
+    function restorePosition() {
+      var pos = loadSavedPosition() || defaultPosition()
+      applyBubblePosition(pos.left, pos.top)
+    }
+
+    var dragState = null
+    var suppressClick = false
+    var lastTouchAt = 0
+
+    function pointFromEvent(e) {
+      if (e.touches && e.touches.length) {
+        return { x: e.touches[0].clientX, y: e.touches[0].clientY }
+      }
+      if (e.changedTouches && e.changedTouches.length) {
+        return { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY }
+      }
+      return { x: e.clientX, y: e.clientY }
+    }
+
+    function onDragMove(e) {
+      if (!dragState) return
+      var pt = pointFromEvent(e)
+      var dx = pt.x - dragState.startX
+      var dy = pt.y - dragState.startY
+      if (!dragState.moved && (dx * dx + dy * dy) >= DRAG_THRESHOLD * DRAG_THRESHOLD) {
+        dragState.moved = true
+        button.className = 'oa-agent-dragging'
+      }
+      if (dragState.moved) {
+        if (e.cancelable && e.preventDefault) e.preventDefault()
+        applyBubblePosition(dragState.originLeft + dx, dragState.originTop + dy)
+      }
+    }
+
+    function onDragEnd(e) {
+      if (!dragState) return
+      if (dragState.moved) {
+        suppressClick = true
+        var rect = button.getBoundingClientRect()
+        savePosition(applyBubblePosition(rect.left, rect.top))
+        if (e && e.cancelable && e.preventDefault) e.preventDefault()
+      }
+      button.className = ''
+      dragState = null
+      off(document, 'mousemove', onDragMove)
+      off(document, 'mouseup', onDragEnd)
+      off(document, 'touchmove', onDragMove)
+      off(document, 'touchend', onDragEnd)
+      off(document, 'touchcancel', onDragEnd)
+    }
+
+    function onDragStart(e) {
+      if (e.type === 'touchstart') lastTouchAt = new Date().getTime()
+      // 触摸后的幽灵 mousedown 忽略；仅响应主键
+      if (e.type === 'mousedown') {
+        if (new Date().getTime() - lastTouchAt < 500) return
+        if (e.button != null && e.button !== 0) return
+      }
+      if (dragState) return
+      var rect = button.getBoundingClientRect()
+      var pt = pointFromEvent(e)
+      dragState = {
+        startX: pt.x,
+        startY: pt.y,
+        originLeft: rect.left,
+        originTop: rect.top,
+        moved: false
+      }
+      on(document, 'mousemove', onDragMove, false)
+      on(document, 'mouseup', onDragEnd, false)
+      on(document, 'touchmove', onDragMove, { passive: false })
+      on(document, 'touchend', onDragEnd, false)
+      on(document, 'touchcancel', onDragEnd, false)
+    }
+
+    button.onclick = function (e) {
+      if (suppressClick) {
+        suppressClick = false
+        if (e && e.preventDefault) e.preventDefault()
+        return
+      }
+      if (win.className === 'oa-agent-open') hide()
+      else open()
+    }
+
+    on(button, 'mousedown', onDragStart, false)
+    on(button, 'touchstart', onDragStart, { passive: true })
+    if (!button.addEventListener) button.onmousedown = onDragStart
+
+    on(window, 'resize', function () {
+      var rect = button.getBoundingClientRect()
+      applyBubblePosition(rect.left, rect.top)
+    }, false)
+
     document.body.appendChild(win)
     document.body.appendChild(button)
+    restorePosition()
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount)

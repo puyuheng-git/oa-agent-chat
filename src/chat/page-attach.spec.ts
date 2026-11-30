@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PageSnapshot } from '../page-agent/types'
-import { composeWireMessage, wireHasSnapshot } from './page-attach'
+import { composeWireMessage, splitWireMessage, wireHasSnapshot } from './page-attach'
 
 const sample: PageSnapshot = {
   page: { title: 't', url: 'http://x', capturedAt: '2026-01-01T00:00:00.000Z' },
@@ -17,5 +17,14 @@ describe('page-attach', () => {
     expect(wire.startsWith('帮我点保存')).toBe(true)
     expect(wireHasSnapshot(wire)).toBe(true)
     expect(wireHasSnapshot('帮我点保存')).toBe(false)
+  })
+
+  it('历史回载时剥离快照 JSON，仅保留用户原文', () => {
+    const wire = composeWireMessage('帮我点保存', sample)
+    const split = splitWireMessage(wire)
+    expect(split.text).toBe('帮我点保存')
+    expect(split.pageAttached).toBe(true)
+    expect(split.text.includes('OA_PAGE_SNAPSHOT')).toBe(false)
+    expect(splitWireMessage('普通消息').pageAttached).toBe(false)
   })
 })
