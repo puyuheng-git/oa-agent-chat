@@ -138,6 +138,3 @@ export type NavKey =
   | 'tasks'
   | 'documents'
   | 'knowledge'
-  | 'tools'
-  | 'approvals'
-  | 'settings'

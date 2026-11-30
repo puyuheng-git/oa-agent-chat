@@ -56,7 +56,6 @@ const emit = defineEmits<{
   example: [text: string]
   regenerate: [msg: ChatMessage]
   confirmResolved: [msg: ChatMessage, reply: Reply]
-  'open-tools': []
   approve: [id: string]
   reject: [id: string]
   'update:memoryOpen': [v: boolean]
@@ -118,7 +117,6 @@ const emit = defineEmits<{
             @example="emit('example', $event)"
             @regenerate="emit('regenerate', $event)"
             @confirm-resolved="(msg, reply) => emit('confirmResolved', msg, reply)"
-            @open-tools="emit('open-tools')"
             @toggle-page-attach="emit('toggle-page-attach')"
           />
           <TaskInspector

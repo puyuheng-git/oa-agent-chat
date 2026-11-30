@@ -1,4 +1,5 @@
 import { ApiError, apiUrl, newIdempotencyKey, request } from '../shared/http'
+import { splitWireMessage } from './page-attach'
 
 /** 管理后台配置的可用能力，用于欢迎页。 */
 export interface SkillMenuItem {
@@ -184,6 +185,8 @@ export interface MappedChatMessage {
   runId?: string
   createdAt: number
   attachments?: { id: string; name: string; size: number; mime: string }[]
+  /** 历史用户消息是否曾附带 OA 页面快照（已从 text 剥离 JSON） */
+  pageAttached?: boolean
 }
 
 /** 从模型原文分离思考段与最终回答（支持流式未闭合）。 */
@@ -489,7 +492,9 @@ export function mapThreadMessages(items: ThreadMessageItem[]): MappedChatMessage
     const createdAt = Date.parse(m.created_at) || Date.now()
     if (m.role === 'user') {
       const atts = messageAttachments(m)
-      const text = (m.content || '').trim()
+      // 附带页面时后端存的是 wire（原文+快照 JSON），展示前必须剥离
+      const split = splitWireMessage(m.content || '')
+      const text = split.text.trim()
       if (atts?.length) {
         out.push({
           id: `${m.message_id}_att`,
@@ -500,13 +505,14 @@ export function mapThreadMessages(items: ThreadMessageItem[]): MappedChatMessage
           runId: m.run_id ?? undefined,
         })
       }
-      if (text || !atts?.length) {
+      if (text || split.pageAttached || !atts?.length) {
         out.push({
           id: m.message_id,
           role: 'user',
-          text: m.content || '',
+          text,
           runId: m.run_id ?? undefined,
           createdAt: atts?.length ? createdAt + 1 : createdAt,
+          pageAttached: split.pageAttached || undefined,
         })
       }
       continue

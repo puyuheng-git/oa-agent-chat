@@ -847,9 +847,6 @@ function onNav(key: NavKey) {
   if (key === 'tasks') {
     inspectorOpen.value = true
     ElMessage.info('AI 任务详情见右侧任务检查器')
-  } else if (key === 'approvals') {
-    inspectorOpen.value = true
-    ElMessage.info(currentTask.value?.approvals.length ? '请在右侧处理待审批事项' : '暂无待审批事项')
   } else if (key === 'documents' || key === 'conversations' || key === 'workspace') {
     // documents / conversations / 工作空间 已有完整面板
   } else {
@@ -873,11 +870,6 @@ async function onReject(id: string) {
   } catch (e) {
     ElMessage.error(errorMessage(e))
   }
-}
-
-function onOpenTools() {
-  activeNav.value = 'tools'
-  ElMessage.info(`可用能力：${skillNames.value.join('、') || '暂无'}。工具中心完整目录待后端开放。`)
 }
 
 function onRegenerate(msg: ChatMessage) {
@@ -1019,7 +1011,6 @@ defineExpose({
       @example="send"
       @regenerate="onRegenerate"
       @confirm-resolved="onConfirmResolved"
-      @open-tools="onOpenTools"
       @toggle-page-attach="togglePageAttach"
       @approve="onApprove"
       @reject="onReject"

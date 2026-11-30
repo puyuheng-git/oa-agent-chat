@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import AIBrainVisual from './AIBrainVisual.vue'
+import { ASSISTANT_AVATAR_ALT, ASSISTANT_AVATAR_URL } from '../../shared/branding'
 
 defineProps<{
   displayName: string
@@ -16,7 +16,13 @@ const emit = defineEmits<{
 <template>
   <div class="welcome">
     <div class="hero">
-      <AIBrainVisual class="brain" />
+      <img
+        class="avatar"
+        :src="ASSISTANT_AVATAR_URL"
+        :alt="ASSISTANT_AVATAR_ALT"
+        width="80"
+        height="80"
+      />
       <h1 class="title">你好，我是东审财税 AI 助手</h1>
       <p class="subtitle">从任务理解到文件交付，协助你完成财税工作每一步。</p>
       <p class="hello">
@@ -59,9 +65,15 @@ const emit = defineEmits<{
   text-align: center;
   padding: 0 8px 4px;
 }
-.brain {
-  width: 80px !important;
+.avatar {
+  width: 80px;
+  height: 80px;
   margin: 0 auto 12px;
+  border-radius: 20px;
+  object-fit: cover;
+  display: block;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(0, 138, 231, 0.12);
 }
 .title {
   margin: 0 0 8px;

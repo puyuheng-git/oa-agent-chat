@@ -92,6 +92,23 @@ export function composeWireMessage(userText: string, snapshot: PageSnapshot): st
 }
 
 /**
+ * 从历史/wire 正文拆出用户可见原文，并识别是否曾附带页面。
+ * 重新进入对话时后端会原样返回 wire，必须剥离快照块，否则气泡会刷出 JSON。
+ * @param wire 含或不含快照标记的正文
+ */
+export function splitWireMessage(wire: string): { text: string; pageAttached: boolean } {
+  const start = wire.indexOf(SNAPSHOT_MARK_START)
+  if (start < 0) return { text: wire, pageAttached: false }
+  const end = wire.indexOf(SNAPSHOT_MARK_END, start)
+  // 残缺结束标记时仍丢掉标记起的尾部，避免 JSON 泄漏到气泡
+  const text =
+    end >= 0
+      ? `${wire.slice(0, start)}${wire.slice(end + SNAPSHOT_MARK_END.length)}`.trim()
+      : wire.slice(0, start).trim()
+  return { text, pageAttached: true }
+}
+
+/**
  * 判断一段 wire message 是否含快照块（测试用）。
  * @param wire 发给后端的正文
  */
