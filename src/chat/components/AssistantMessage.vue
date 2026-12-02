@@ -194,8 +194,8 @@ async function onAnswerClick(e: MouseEvent) {
 }
 .avatar {
   flex-shrink: 0;
-  width: 28px;
-  height: 28px;
+  width: 50px;
+  height: 50px;
   border-radius: 8px;
   overflow: hidden;
   background: #fff;

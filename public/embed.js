@@ -46,7 +46,7 @@
     return base + 'branding/assistant-avatar.png'
   }
 
-  var BTN_SIZE = 52
+  var BTN_SIZE = 75
   var DRAG_THRESHOLD = 5
   var POS_STORAGE_KEY = 'oa-agent-bubble-pos'
 
