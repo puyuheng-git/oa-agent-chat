@@ -295,6 +295,9 @@ export interface ChatDocumentItem {
   thread_id?: string | null
   created_at?: string | null
   ticket?: string | null
+  index_status?: string | null
+  row_count?: number | null
+  index_error?: string | null
 }
 
 export interface ChatDocumentsResponse {

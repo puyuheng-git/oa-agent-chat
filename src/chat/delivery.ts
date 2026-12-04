@@ -28,15 +28,29 @@ export function exportArtifact(reply: Reply | undefined): ArtifactFile | null {
   const file = replyDataBlocks(reply?.data).find((b) => b.kind === 'file')
   if (!file || file.kind !== 'file' || !file.ticket) return null
   const size = file.size_bytes
+  const name = file.filename || '导出.xlsx'
+  const lower = name.toLowerCase()
+  const kind = lower.endsWith('.xlsx')
+    ? 'xlsx'
+    : lower.endsWith('.csv')
+      ? 'csv'
+      : lower.endsWith('.zip')
+        ? 'generic'
+        : lower.endsWith('.html') || lower.endsWith('.htm')
+          ? 'generic'
+          : lower.endsWith('.pdf')
+            ? 'pdf'
+            : 'generic'
+  const formatLabel = lower.includes('.') ? lower.split('.').pop()!.toUpperCase() : 'FILE'
   return {
     id: file.ticket,
-    name: file.filename || '导出.xlsx',
-    kind: file.filename?.toLowerCase().endsWith('.xlsx') ? 'xlsx' : 'generic',
-    sizeLabel: typeof size === 'number' && size > 0 ? `${Math.max(1, Math.round(size / 1024))} KB` : 'Excel',
+    name,
+    kind,
+    sizeLabel: typeof size === 'number' && size > 0 ? `${Math.max(1, Math.round(size / 1024))} KB` : formatLabel,
     status: 'ready',
     previewable: false,
     exportTicket: file.ticket,
-    previewNote: '点下载保存到本机。链接只能用一次。',
+    previewNote: '点下载保存到本机。',
   }
 }
 
@@ -63,7 +77,7 @@ export function deliveryFromReply(reply: Reply | undefined): DeliverySummary | n
       title: data.filename || '文件已生成',
       highlights: [
         { label: '文件', value: data.filename || '导出.xlsx' },
-        { label: '格式', value: 'Excel' },
+        { label: '格式', value: (data.filename || '').split('.').pop()?.toUpperCase() || '文件' },
       ],
       mock: false,
       hasStructuredData: false,
