@@ -33,6 +33,18 @@ function formatTime(iso?: string | null) {
   })
 }
 
+function indexLabel(row: ChatDocumentItem) {
+  const status = (row.index_status || '').toLowerCase()
+  if (!status || status === 'skipped') return ''
+  if (status === 'ready') {
+    const n = row.row_count
+    return typeof n === 'number' && n > 0 ? `已索引 · ${n} 行` : '已索引'
+  }
+  if (status === 'pending' || status === 'running') return '表格解析中'
+  if (status === 'failed') return row.index_error ? `索引失败：${row.index_error}` : '索引失败'
+  return status
+}
+
 async function load() {
   loading.value = true
   try {
@@ -92,7 +104,10 @@ onMounted(() => {
             <el-icon class="ico"><Document /></el-icon>
             <div class="meta">
               <span class="name" :title="row.filename">{{ row.filename || '附件' }}</span>
-              <span class="sub">{{ sizeLabel(row.size_bytes) }} · {{ formatTime(row.created_at) }}</span>
+              <span class="sub">
+                {{ sizeLabel(row.size_bytes) }} · {{ formatTime(row.created_at) }}
+                <template v-if="indexLabel(row)"> · {{ indexLabel(row) }}</template>
+              </span>
             </div>
             <button type="button" class="dl" @click="onDownload(row)">
               <el-icon><Download /></el-icon>
