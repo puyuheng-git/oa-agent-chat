@@ -119,7 +119,7 @@ export function describeElement(el: Element, mapper: ElementMapper): SnapshotEle
   } else if (isHtmlElement(el) && el.isContentEditable) {
     out.type = 'contenteditable'
     const text = (el.innerText || '').trim()
-    if (text) out.value = text.slice(0, 200)
+    if (text) out.value = text
   }
 
   if (role === 'checkbox' || role === 'radio' || role === 'switch') {
@@ -147,7 +147,7 @@ export function collectInteractiveElements(
   for (const node of Array.from(all)) {
     if (!isInteractiveCandidate(node)) continue
     if (opts.visibleOnly && !isElementVisible(node)) continue
-    if (elements.length >= opts.maxElements) {
+    if (Number.isFinite(opts.maxElements) && elements.length >= opts.maxElements) {
       truncated = true
       break
     }

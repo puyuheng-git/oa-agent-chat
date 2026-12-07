@@ -148,4 +148,22 @@ describe('buildPageSnapshot', () => {
     expect(grid!.rows.some((r) => r.join('').includes('派工'))).toBe(true)
     expect(grid!.pagination || '').toContain('共')
   })
+
+  it('表格列和单元格不按固定上限截断', () => {
+    const headers = Array.from({ length: 16 }, (_, i) => `列${i + 1}`)
+    const cells = Array.from({ length: 16 }, (_, i) => `值${i + 1}${'长'.repeat(40)}`)
+    document.body.innerHTML = `
+      <table>
+        <thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead>
+        <tbody><tr>${cells.map((c) => `<td>${c}</td>`).join('')}</tr></tbody>
+      </table>
+    `
+    const { snapshot } = buildPageSnapshot(document)
+    const table = snapshot.tables[0]
+    expect(table.headers).toEqual(headers)
+    expect(table.rows[0]).toEqual(cells)
+    expect(snapshot.content.text).toContain('列16')
+    expect(snapshot.content.text).toContain('值16')
+    expect(snapshot.meta.truncated).toBe(false)
+  })
 })

@@ -66,13 +66,13 @@ export interface PageSnapshot {
 }
 
 export interface BuildOptions {
-  /** 可见正文最大字符数，默认 4000 */
+  /** 可见正文最大字符数；不传则不截断 */
   maxContentChars?: number
-  /** 可操作元素上限，默认 80 */
+  /** 可操作元素上限；不传则不截断 */
   maxElements?: number
-  /** 表格最大行数，默认 20 */
+  /** 表格最大行数；不传则不截断 */
   maxTableRows?: number
-  /** 表格最大列数，默认 12 */
+  /** 表格最大列数；不传则不截断 */
   maxTableCols?: number
   /** 是否只采集可见可操作元素，默认 true */
   visibleOnly?: boolean
@@ -80,11 +80,12 @@ export interface BuildOptions {
   dirty?: boolean
 }
 
+/** 默认不截断用户页面上的正文、表格和控件。调用方显式传入有限正数时才裁剪。 */
 export const DEFAULT_BUILD_OPTIONS: Required<BuildOptions> = {
-  maxContentChars: 4000,
-  maxElements: 80,
-  maxTableRows: 20,
-  maxTableCols: 12,
+  maxContentChars: Number.POSITIVE_INFINITY,
+  maxElements: Number.POSITIVE_INFINITY,
+  maxTableRows: Number.POSITIVE_INFINITY,
+  maxTableCols: Number.POSITIVE_INFINITY,
   visibleOnly: true,
   dirty: false,
 }

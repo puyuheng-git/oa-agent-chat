@@ -38,10 +38,10 @@ export function extractDialogs(
     if (dialogEl && !dialogEl.open && !isElementVisible(node)) continue
 
     const name = dialogTitle(node)
-    const text = (node.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 800)
+    const text = (node.innerText || '').replace(/\s+/g, ' ').trim()
     const { elements } = collectInteractiveElements(node, mapper, {
       visibleOnly: opts.visibleOnly,
-      maxElements: Math.min(40, opts.maxElements),
+      maxElements: opts.maxElements,
     })
     dialogs.push({ name, text, elements })
   }
@@ -59,7 +59,7 @@ function dialogTitle(node: HTMLElement): string | undefined {
   const heading = node.querySelector('h1, h2, h3, h4, .el-dialog__title, .layui-layer-title, [class*="title"]')
   if (heading) {
     const t = (heading.textContent || '').replace(/\s+/g, ' ').trim()
-    if (t) return t.slice(0, 80)
+    if (t) return t
   }
   return undefined
 }

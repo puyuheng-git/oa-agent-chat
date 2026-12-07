@@ -101,14 +101,14 @@ export function buildPageSnapshot(
     for (const overlay of resolveOverlayRoots(hostWin)) {
       dialogs.push(
         ...extractDialogs(overlay.parentElement || overlay, map, {
-          maxElements: Math.min(40, opts.maxElements),
+          maxElements: opts.maxElements,
           visibleOnly: opts.visibleOnly,
         }),
       )
     }
     // 若 resolveOverlayRoots 返回的就是 layer 节点本身，再直接抽一次
     const hostDialogs = extractDialogs(hostDoc.body || hostDoc.documentElement, map, {
-      maxElements: Math.min(40, opts.maxElements),
+      maxElements: opts.maxElements,
       visibleOnly: opts.visibleOnly,
     })
     for (const d of hostDialogs) {

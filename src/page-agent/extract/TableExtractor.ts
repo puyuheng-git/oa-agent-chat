@@ -121,7 +121,7 @@ function parseJqGrid(
     textOf(grid.parentElement?.querySelector('.ui-jqgrid-pager, .ui-pager-control, .ui-pg-table'))
 
   const out: SnapshotTable = { headers, rows }
-  if (gridId) out.name = String(gridId).slice(0, 80)
+  if (gridId) out.name = String(gridId)
   if (rowActions.length) out.rowActions = rowActions
   if (pagination) out.pagination = pagination
   return out
@@ -186,7 +186,7 @@ function parseLayuiTableView(
     textOf(view.parentElement?.querySelector('.layui-table-page, .layui-laypage, .page'))
 
   const out: SnapshotTable = { headers, rows }
-  if (name) out.name = String(name).slice(0, 80)
+  if (name) out.name = String(name)
   if (rowActions.length) out.rowActions = rowActions
   if (pagination) out.pagination = pagination
   return out
@@ -295,13 +295,13 @@ function parseLayDataTitle(cell: Element): string {
 }
 
 function cellText(el: Element): string {
-  return (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120)
+  return (el.textContent || '').replace(/\s+/g, ' ').trim()
 }
 
 function textOf(el: Element | null | undefined): string | undefined {
   if (!el) return undefined
   const t = (el.textContent || '').replace(/\s+/g, ' ').trim()
-  return t ? t.slice(0, 120) : undefined
+  return t || undefined
 }
 
 function findNearbyPagination(table: Element): string | undefined {
@@ -313,7 +313,7 @@ function findNearbyPagination(table: Element): string | undefined {
   for (const c of Array.from(candidates)) {
     if (!isElementVisible(c)) continue
     const t = (c.textContent || '').replace(/\s+/g, ' ').trim()
-    if (t) return t.slice(0, 120)
+    if (t) return t
   }
   return undefined
 }

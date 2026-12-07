@@ -46,8 +46,7 @@ export function inferAccessibleName(el: Element): string {
   }
 
   const own = normalizeText(el.innerText || el.textContent || '')
-  if (own && own.length <= 80) return own
-  if (own) return own.slice(0, 80)
+  if (own) return own
 
   const placeholder = el.getAttribute('placeholder')
   if (placeholder && normalizeText(placeholder)) return normalizeText(placeholder)

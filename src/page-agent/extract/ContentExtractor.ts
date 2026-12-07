@@ -9,14 +9,15 @@ const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'PATH', 'TEMPLA
  * @param root 根元素，通常为 body
  * @param maxChars 最大字符数
  */
-export function extractVisibleText(root: Element | null, maxChars: number): ContentBlock {
+export function extractVisibleText(root: Element | null, maxChars = Number.POSITIVE_INFINITY): ContentBlock {
   if (!root) return { text: '', truncated: false }
+  const capped = Number.isFinite(maxChars) && maxChars >= 0
   const parts: string[] = []
   let total = 0
   let truncated = false
 
   const walk = (node: Node): void => {
-    if (truncated) return
+    if (capped && truncated) return
     if (node.nodeType === Node.TEXT_NODE) {
       const raw = (node.textContent || '').replace(/\s+/g, ' ').trim()
       if (!raw) return
@@ -24,12 +25,14 @@ export function extractVisibleText(root: Element | null, maxChars: number): Cont
       // 正文用宽松可见性，避免 iframe 内零尺寸父节点导致整页无文本
       if (parent && !isContainerPresent(parent)) return
       if (parent && SKIP_TAGS.has(parent.tagName)) return
-      const room = maxChars - total
-      if (raw.length > room) {
-        parts.push(raw.slice(0, room))
-        total = maxChars
-        truncated = true
-        return
+      if (capped) {
+        const room = maxChars - total
+        if (raw.length > room) {
+          parts.push(raw.slice(0, room))
+          total = maxChars
+          truncated = true
+          return
+        }
       }
       parts.push(raw)
       total += raw.length
