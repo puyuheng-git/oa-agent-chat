@@ -1,9 +1,19 @@
 <script setup lang="ts">
-import { toolStatusMeta, formatDuration } from '../agent/status'
+import { toolKindMeta, toolStatusMeta, formatDuration } from '../agent/status'
 import type { ToolCallEvent } from '../types'
 import EmptyState from './EmptyState.vue'
 
 defineProps<{ tools: ToolCallEvent[] }>()
+
+function kindLabel(k: string) {
+  const map: Record<string, string> = {
+    tool: '工具',
+    skill: 'Skill',
+    mcp: 'MCP',
+    oa_invoke: 'OA',
+  }
+  return map[k] || '工具'
+}
 </script>
 
 <template>
@@ -15,7 +25,16 @@ defineProps<{ tools: ToolCallEvent[] }>()
   <ul v-else class="list">
     <li v-for="t in tools" :key="t.id" class="item">
       <div class="row">
-        <span class="name">{{ t.name }}</span>
+        <div class="name-wrap">
+          <span class="name">{{ t.name }}</span>
+          <span
+            v-if="t.kind"
+            class="kind"
+            :style="{ color: toolKindMeta(t.kind).color, background: toolKindMeta(t.kind).bg }"
+          >
+            {{ kindLabel(t.kind) }}
+          </span>
+        </div>
         <span class="badge" :style="{ color: toolStatusMeta(t.status).color, background: toolStatusMeta(t.status).bg }">
           {{ toolStatusMeta(t.status).label }}
         </span>
@@ -47,12 +66,27 @@ defineProps<{ tools: ToolCallEvent[] }>()
   justify-content: space-between;
   gap: 8px;
 }
+.name-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
 .name {
   font-size: 12px;
   font-weight: 600;
   color: var(--ds-title);
   font-family: ui-monospace, Consolas, monospace;
   word-break: break-all;
+}
+.kind {
+  flex-shrink: 0;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 600;
+  font-family: inherit;
 }
 .badge {
   flex-shrink: 0;

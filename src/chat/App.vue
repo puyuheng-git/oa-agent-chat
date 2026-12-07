@@ -7,6 +7,7 @@ import {
   createThread,
   deleteThread,
   getRun,
+  getRunProgress,
   getThreadMessages,
   hasTicket,
   listThreads,
@@ -31,7 +32,7 @@ import {
   type SkillMenuItem,
 } from './api'
 import DevLoginBar from './components/DevLoginBar.vue'
-import { MockAgentAdapter, mapRunStatus } from './agent/adapter'
+import { LiveAgentAdapter, MockAgentAdapter, mapRunStatus } from './agent/adapter'
 import { exportArtifact } from './delivery'
 import { isOrchestratorDownError, isSessionExpiredError } from './bootstrap-errors'
 import { backToOa, requestOaRelaunch } from './oa-relay'
@@ -113,14 +114,51 @@ const messages = computed({
 })
 
 const currentTask = ref<AgentTask | null>(null)
+/** 最近一次真实 run_id，供打开检查器时回放进度。 */
+const lastRunId = ref('')
 let abortCtrl: AbortController | null = null
 const pollTimers = new Set<number>()
 let onResize: (() => void) | undefined
 
+const liveAdapter = new LiveAgentAdapter({
+  onTask: (t) => {
+    if (t && !t.mock) currentTask.value = t
+    else if (!t && currentTask.value && !currentTask.value.mock) currentTask.value = null
+  },
+})
 const mockAdapter = new MockAgentAdapter({
   onTask: (t) => {
-    currentTask.value = t
+    if (t?.mock) currentTask.value = t
+    else if (!t && currentTask.value?.mock) currentTask.value = null
   },
+})
+
+async function syncLiveRunProgress(runId: string, runStatus: string) {
+  lastRunId.value = runId
+  try {
+    const snap = await getRunProgress(runId)
+    if (snap) liveAdapter.applyProgress(snap)
+    else liveAdapter.syncFromRun(runStatus)
+  } catch {
+    liveAdapter.syncFromRun(runStatus)
+  }
+}
+
+watch(inspectorOpen, async (open) => {
+  if (!open) return
+  const runId = lastRunId.value
+  if (!runId) return
+  try {
+    const snap = await getRunProgress(runId)
+    if (snap) {
+      liveAdapter.applyProgress(snap)
+      return
+    }
+    const r = await getRun(runId)
+    if (r.run_status) liveAdapter.syncFromRun(mapRunStatus(r.run_status))
+  } catch {
+    /* 回放失败不打断检查器 */
+  }
 })
 
 const skillNames = computed(() => skills.value.map((s) => s.display_name))
@@ -198,6 +236,15 @@ async function loadThreads() {
   }
 }
 
+/** 从历史消息中取最新一条带 runId 的助手 run，供检查器回放。 */
+function pickLastRunIdFromMessages(list: ChatMessage[]): string {
+  for (let i = list.length - 1; i >= 0; i--) {
+    const rid = list[i]?.runId
+    if (rid) return rid
+  }
+  return ''
+}
+
 function rememberThreadMessages(id: string, items: Awaited<ReturnType<typeof getThreadMessages>>) {
   const mapped = mapThreadMessages(items)
   const c = conversations.value.find((x) => x.id === id)
@@ -206,6 +253,7 @@ function rememberThreadMessages(id: string, items: Awaited<ReturnType<typeof get
     c.historyLoaded = true
   }
   if (activeConversationId.value !== id) return
+  lastRunId.value = pickLastRunIdFromMessages(mapped)
   const lastFile = [...mapped].reverse().find((m) => exportArtifact(m.reply))
   const file = lastFile ? exportArtifact(lastFile.reply) : null
   if (!file) return
@@ -304,6 +352,8 @@ function resetShellForIdentitySwitch() {
   displayName.value = ''
   sessionOa.value = ''
   currentTask.value = null
+  lastRunId.value = ''
+  liveAdapter.dispose()
   mockAdapter.dispose()
   skills.value = []
   examples.value = []
@@ -474,6 +524,7 @@ onBeforeUnmount(() => {
   clearLoadTimers()
   pollTimers.forEach((t) => window.clearTimeout(t))
   abortCtrl?.abort()
+  liveAdapter.dispose()
   mockAdapter.dispose()
 })
 
@@ -487,11 +538,12 @@ function pollRun(msg: ChatMessage, startedAt = Date.now()) {
       if (r.done && r.reply) {
         msg.reply = r.reply
         Object.assign(msg, assistantDisplayFields(r.reply.content), { thinkingActive: false })
-        mockAdapter.syncLiveStatus(mapRunStatus(r.run_status))
+        const progressRunId = r.run_id || msg.runId!
+        void syncLiveRunProgress(progressRunId, r.run_status || 'completed')
         rememberExport(r.reply)
         return
       }
-      if (r.run_status) mockAdapter.syncLiveStatus(mapRunStatus(r.run_status))
+      if (r.run_status) liveAdapter.syncFromRun(mapRunStatus(r.run_status))
     } catch (e) {
       if ((e as { status?: number }).status === 401) {
         expire()
@@ -614,19 +666,22 @@ async function send(text?: string) {
       })
     })
 
-    mockAdapter.syncLiveStatus('running', message.slice(0, 28) || (atts[0]?.name ?? '附件'))
+    liveAdapter.startFromUserMessage(message || (atts[0]?.name ?? '附件'))
 
     let streamRaw = ''
     try {
       const r = await sendMessageStream(
         wireMessage,
-        (piece) => {
-          streamRaw += piece
-          const display = assistantDisplayFields(streamRaw)
-          patchMessages((list) => {
-            const m = list.find((x) => x.id === liveId)
-            if (m) Object.assign(m, display)
-          })
+        {
+          onDelta: (piece) => {
+            streamRaw += piece
+            const display = assistantDisplayFields(streamRaw)
+            patchMessages((list) => {
+              const m = list.find((x) => x.id === liveId)
+              if (m) Object.assign(m, display)
+            })
+          },
+          onProgress: (p) => liveAdapter.applyProgress(p),
         },
         signal,
         attachmentIds,
@@ -645,7 +700,7 @@ async function send(text?: string) {
           streaming: false,
         })
       })
-      mockAdapter.syncLiveStatus(mapRunStatus(r.run_status))
+      await syncLiveRunProgress(r.run_id, r.run_status)
       rememberExport(r.reply)
       if (r.reply.type === 'pending') {
         const last = messages.value.find((item) => item.id === liveId)
@@ -663,7 +718,7 @@ async function send(text?: string) {
             m.reply = { type: 'text', content: m.text, data: null }
           }
         })
-        mockAdapter.stop()
+        liveAdapter.stop()
         return
       }
       const status = (e as { status?: number }).status
@@ -682,7 +737,7 @@ async function send(text?: string) {
           })
         }
       })
-      mockAdapter.syncLiveStatus('failed')
+      liveAdapter.syncFromRun('failed')
     }
   } finally {
     sendInFlight = false
@@ -693,7 +748,7 @@ async function send(text?: string) {
 
 function stop() {
   abortCtrl?.abort()
-  mockAdapter.stop()
+  liveAdapter.stop()
 }
 
 /** 静默清理已确认空白对话，防止堆积空会话。 */
@@ -724,6 +779,8 @@ async function newChat() {
     loadingMessages.value = false
     input.value = ''
     currentTask.value = null
+    lastRunId.value = ''
+    liveAdapter.dispose()
     mockAdapter.dispose()
     activeNav.value = 'conversations'
     if (reusable.id === activeConversationId.value) {
@@ -745,6 +802,8 @@ async function newChat() {
     activeConversationId.value = t.thread_id
     input.value = ''
     currentTask.value = null
+    lastRunId.value = ''
+    liveAdapter.dispose()
     mockAdapter.dispose()
     activeNav.value = 'conversations'
     ElMessage.success('已新建对话')
@@ -765,6 +824,8 @@ async function selectConversation(id: string) {
   activeNav.value = 'conversations'
   activeConversationId.value = id
   currentTask.value = null
+  lastRunId.value = ''
+  liveAdapter.dispose()
   mockAdapter.dispose()
   const messagesP = loadMessagesForThread(id, gen)
   try {
@@ -834,6 +895,8 @@ async function removeConversation(id: string) {
   conversations.value = conversations.value.filter((x) => x.id !== id)
   if (activeConversationId.value === id) {
     currentTask.value = null
+    lastRunId.value = ''
+    liveAdapter.dispose()
     mockAdapter.dispose()
     if (conversations.value.length) await selectConversation(conversations.value[0].id)
     else await newChat()
@@ -896,7 +959,9 @@ function onConfirmResolved(msg: ChatMessage, reply: Reply) {
       reply,
     })
   })
-  mockAdapter.syncLiveStatus('completed')
+  const runId = msg.runId || lastRunId.value
+  if (runId) void syncLiveRunProgress(runId, 'completed')
+  else liveAdapter.syncFromRun('completed')
 }
 
 watch(activeNav, (k) => {

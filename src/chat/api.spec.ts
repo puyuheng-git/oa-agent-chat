@@ -23,6 +23,23 @@ describe('streaming', () => {
     expect(r.reply.content).toBe('你好！')
   })
 
+  it('sendMessageStream 回调 progress 且不因 progress 结束', async () => {
+    const body =
+      'event: progress\ndata: {"run_id":"r1","seq":1,"phase":"understanding","current_label":"正在理解需求…","progress":15,"steps":[],"activities":[],"updated_at":"2026-12-07T00:00:00Z"}\n\n' +
+      'event: delta\ndata: {"text":"好"}\n\n' +
+      'event: done\ndata: {"run_id":"r1","thread_id":"t","run_status":"succeeded","reply":{"type":"markdown","content":"好","data":null}}\n\n'
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 200 })))
+    const labels: string[] = []
+    const pieces: string[] = []
+    const r = await sendMessageStream('hi', {
+      onDelta: (p) => pieces.push(p),
+      onProgress: (pr) => labels.push(pr.current_label),
+    })
+    expect(labels[0]).toContain('理解')
+    expect(pieces.join('')).toBe('好')
+    expect(r.run_id).toBe('r1')
+  })
+
   it('sendMessageStream 支持 AbortSignal 中止', async () => {
     const ctrl = new AbortController()
     ctrl.abort()
