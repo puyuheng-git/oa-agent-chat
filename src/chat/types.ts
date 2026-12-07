@@ -86,10 +86,13 @@ export interface TaskStep {
   finishedAt?: number
 }
 
+export type ToolCallKind = 'tool' | 'skill' | 'mcp' | 'oa_invoke'
+
 export interface ToolCallEvent {
   id: string
   name: string
   status: ToolCallStatus
+  kind?: ToolCallKind
   durationMs?: number
   summary?: string
 }
@@ -121,6 +124,8 @@ export interface AgentTask {
   name: string
   status: AgentStatus
   progress: number
+  /** 后端 progress 快照中的当前阶段文案 */
+  currentLabel?: string
   createdAt: number
   /** 已执行毫秒数（展示用） */
   elapsedMs: number

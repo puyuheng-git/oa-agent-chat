@@ -121,6 +121,25 @@ export interface MessageResult {
   reply: Reply
 }
 
+/** 一次运行进度快照（SSE progress 或 GET .../progress）。 */
+export interface RunProgress {
+  run_id: string
+  seq: number
+  phase: string
+  current_label: string
+  progress: number
+  steps: Array<{ id: string; title: string; status: string; detail?: string }>
+  activities: Array<{
+    id: string
+    kind: string
+    name: string
+    status: string
+    summary?: string
+    duration_ms?: number
+  }>
+  updated_at: string
+}
+
 export interface ChatThreadItem {
   thread_id: string
   title: string | null
@@ -608,13 +627,20 @@ export async function uploadAttachments(files: File[], signal?: AbortSignal): Pr
   }))
 }
 
-/** 流式发送：onDelta 收到回复正文的新增片段；返回与 sendMessage 相同的完整结果。可通过 signal 中止读取。 */
+export type StreamHandlers = {
+  onDelta: (piece: string) => void
+  onProgress?: (p: RunProgress) => void
+}
+
+/** 流式发送：onDelta 收到回复正文的新增片段；可选 onProgress 收进度。返回与 sendMessage 相同的完整结果。可通过 signal 中止读取。 */
 export async function sendMessageStream(
   message: string,
-  onDelta: (piece: string) => void,
+  onDeltaOrHandlers: ((piece: string) => void) | StreamHandlers,
   signal?: AbortSignal,
   attachmentIds?: string[],
 ): Promise<MessageResult> {
+  const onDelta = typeof onDeltaOrHandlers === 'function' ? onDeltaOrHandlers : onDeltaOrHandlers.onDelta
+  const onProgress = typeof onDeltaOrHandlers === 'function' ? undefined : onDeltaOrHandlers.onProgress
   try {
     const resp = await fetch(apiUrl('/v1/chat/messages/stream'), {
       method: 'POST',
@@ -639,7 +665,8 @@ export async function sendMessageStream(
     const box: { result: MessageResult | null } = { result: null }
     const handle = (events: SseEvent[]) => {
       for (const e of events) {
-        if (e.event === 'delta' && typeof e.data?.text === 'string') onDelta(e.data.text)
+        if (e.event === 'progress') onProgress?.(e.data as RunProgress)
+        else if (e.event === 'delta' && typeof e.data?.text === 'string') onDelta(e.data.text)
         else if (e.event === 'done') box.result = e.data as MessageResult
         else if (e.event === 'error') throw new ApiError(500, e.data?.code ?? 'STREAM_ERROR', e.data?.message ?? '处理失败')
       }
@@ -680,6 +707,30 @@ export interface RunResult {
 /** 转人工后轮询本人运行的结果。 */
 export function getRun(runId: string): Promise<RunResult> {
   return request('GET', `/v1/chat/runs/${encodeURIComponent(runId)}`, undefined, auth())
+}
+
+/** 拉取运行进度；204 或无进度 404 返回 null。 */
+export async function getRunProgress(runId: string, afterSeq?: number): Promise<RunProgress | null> {
+  const q = afterSeq != null ? `?after_seq=${afterSeq}` : ''
+  const resp = await fetch(apiUrl(`/v1/chat/runs/${encodeURIComponent(runId)}/progress${q}`), {
+    headers: { Accept: 'application/json', ...auth() },
+    credentials: import.meta.env.VITE_API_BASE_URL ? 'omit' : 'same-origin',
+  })
+  if (resp.status === 204) return null
+  const text = await resp.text()
+  let data: any = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = null
+  }
+  if (!resp.ok) {
+    const code = data?.error?.code ?? 'HTTP_ERROR'
+    if (resp.status === 404 && code === 'PROGRESS_NOT_FOUND') return null
+    const err = data?.error
+    throw new ApiError(resp.status, code, err?.message ?? `请求失败（HTTP ${resp.status}）`)
+  }
+  return data as RunProgress
 }
 
 /** 会话未返回配置时的默认值：每 5 秒轮询；介入任务默认 30 分钟过期，多留 5 分钟余量后停止。 */

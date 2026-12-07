@@ -1,4 +1,4 @@
-import type { AgentStatus, StepStatus, ToolCallStatus } from '../types'
+import type { AgentStatus, StepStatus, ToolCallKind, ToolCallStatus } from '../types'
 
 export interface StatusMeta {
   label: string
@@ -32,6 +32,13 @@ const TOOL: Record<ToolCallStatus, StatusMeta> = {
   failed: { label: '失败', color: '#F04438', bg: '#FEF3F2' },
 }
 
+const TOOL_KIND: Record<ToolCallKind, StatusMeta> = {
+  tool: { label: '工具', color: '#475467', bg: '#F2F4F7' },
+  skill: { label: 'Skill', color: '#5925DC', bg: '#F4F3FF' },
+  mcp: { label: 'MCP', color: '#026AA2', bg: '#E0F2FE' },
+  oa_invoke: { label: 'OA', color: '#B54708', bg: '#FFFAEB' },
+}
+
 export function agentStatusMeta(s: AgentStatus): StatusMeta {
   return AGENT[s]
 }
@@ -42,6 +49,11 @@ export function stepStatusMeta(s: StepStatus): StatusMeta {
 
 export function toolStatusMeta(s: ToolCallStatus): StatusMeta {
   return TOOL[s]
+}
+
+export function toolKindMeta(k: ToolCallKind | string): StatusMeta {
+  if (k === 'tool' || k === 'skill' || k === 'mcp' || k === 'oa_invoke') return TOOL_KIND[k]
+  return TOOL_KIND.tool
 }
 
 export function formatDuration(ms: number): string {

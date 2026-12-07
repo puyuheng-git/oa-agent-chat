@@ -35,6 +35,13 @@ async function copyThreadId() {
       <div class="bar"><div class="fill" :style="{ width: `${task.progress}%` }" /></div>
       <span class="pct">{{ task.progress }}%</span>
     </div>
+    <p
+      v-if="task.currentLabel"
+      class="current"
+      :class="{ pulse: task.status === 'running' || task.status === 'queued' }"
+    >
+      {{ task.currentLabel }}
+    </p>
     <dl class="meta">
       <div class="created">
         <dt>创建</dt>
@@ -117,6 +124,24 @@ async function copyThreadId() {
   color: var(--ds-brand);
   min-width: 36px;
   text-align: right;
+}
+.current {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ds-muted);
+  line-height: 1.45;
+}
+.current.pulse {
+  animation: label-pulse 1.6s ease-in-out infinite;
+}
+@keyframes label-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
 }
 .meta {
   display: flex;

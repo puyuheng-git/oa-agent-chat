@@ -3,7 +3,8 @@
  * 接入真实 Agent 后，将 RealAgentAdapter 接到 SSE / REST，Mock 仅保留给本地演示开关。
  */
 
-import type { AgentTask, ApprovalItem, ArtifactFile, ToolCallEvent } from '../types'
+import type { RunProgress } from '../api'
+import type { AgentTask, ApprovalItem, ArtifactFile, StepStatus, ToolCallEvent, ToolCallKind, ToolCallStatus } from '../types'
 
 export interface AgentEventHandlers {
   onTask?: (task: AgentTask | null) => void
@@ -53,6 +54,81 @@ function emptyTask(name: string, mock: boolean): AgentTask {
     approvals: [],
     mock,
   }
+}
+
+/** 将 RunProgress.phase 映射为 Agent 顶层状态 */
+export function mapPhaseToStatus(phase: string): AgentTask['status'] {
+  const p = phase.toLowerCase()
+  if (p === 'queued') return 'queued'
+  if (p === 'succeeded' || p === 'completed') return 'completed'
+  if (p === 'failed') return 'failed'
+  if (p === 'cancelled' || p === 'canceled') return 'cancelled'
+  if (p === 'waiting_input' || p.startsWith('waiting_input')) return 'waiting_input'
+  if (
+    p === 'waiting' ||
+    p === 'waiting_approval' ||
+    p === 'waiting_confirmation' ||
+    p.startsWith('waiting_approval') ||
+    p.startsWith('waiting_confirmation')
+  ) {
+    return 'waiting_approval'
+  }
+  if (p.startsWith('waiting_')) return 'waiting_approval'
+  return 'running'
+}
+
+function mapStepStatus(status: string): StepStatus {
+  switch (status) {
+    case 'completed':
+      return 'completed'
+    case 'running':
+      return 'running'
+    case 'failed':
+      return 'failed'
+    case 'skipped':
+      return 'skipped'
+    default:
+      return 'pending'
+  }
+}
+
+function mapActivityStatus(status: string): ToolCallStatus {
+  switch (status) {
+    case 'succeeded':
+      return 'succeeded'
+    case 'failed':
+      return 'failed'
+    case 'running':
+      return 'running'
+    default:
+      return 'pending'
+  }
+}
+
+function mapActivityKind(kind: string): ToolCallKind {
+  if (kind === 'tool' || kind === 'skill' || kind === 'mcp' || kind === 'oa_invoke') return kind
+  return 'tool'
+}
+
+function mapProgressStep(step: RunProgress['steps'][number]): AgentTask['steps'][number] {
+  return {
+    id: step.id,
+    title: step.title,
+    status: mapStepStatus(step.status),
+    detail: step.detail,
+  }
+}
+
+function mapProgressActivity(act: RunProgress['activities'][number]): ToolCallEvent {
+  const ev: ToolCallEvent = {
+    id: act.id,
+    name: act.name,
+    status: mapActivityStatus(act.status),
+    kind: mapActivityKind(act.kind),
+  }
+  if (act.summary) ev.summary = act.summary
+  if (act.duration_ms != null) ev.durationMs = act.duration_ms
+  return ev
 }
 
 /** 从真实 run_status 映射到 AgentStatus（无细粒度步骤时仅更新顶层状态） */
@@ -324,6 +400,7 @@ function delay(ms: number) {
 export class LiveAgentAdapter implements AgentAdapter {
   readonly source = 'live' as const
   private task: AgentTask | null = null
+  private lastSeq = -1
   private handlers: AgentEventHandlers
 
   constructor(handlers: AgentEventHandlers) {
@@ -331,6 +408,7 @@ export class LiveAgentAdapter implements AgentAdapter {
   }
 
   startFromUserMessage(message: string) {
+    this.lastSeq = -1
     this.task = emptyTask(message.slice(0, 28) || '当前任务', false)
     this.task.status = 'queued'
     this.emit()
@@ -339,6 +417,20 @@ export class LiveAgentAdapter implements AgentAdapter {
   syncFromRun(runStatus: string) {
     if (!this.task) this.task = emptyTask('当前任务', false)
     this.task.status = mapRunStatus(runStatus)
+    this.emit()
+  }
+
+  applyProgress(p: RunProgress) {
+    if (!this.task) this.task = emptyTask('当前任务', false)
+    else if (this.task.id !== p.run_id) this.lastSeq = -1
+    if (p.seq < this.lastSeq) return
+    this.lastSeq = p.seq
+    this.task.id = p.run_id
+    this.task.progress = p.progress
+    this.task.currentLabel = p.current_label
+    this.task.status = mapPhaseToStatus(p.phase)
+    this.task.steps = p.steps.map(mapProgressStep)
+    this.task.tools = p.activities.map(mapProgressActivity)
     this.emit()
   }
 
@@ -363,6 +455,7 @@ export class LiveAgentAdapter implements AgentAdapter {
 
   dispose() {
     this.task = null
+    this.lastSeq = -1
     this.emit()
   }
 
