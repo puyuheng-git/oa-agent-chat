@@ -56,12 +56,14 @@ export type ReplyData =
   | { kind: 'bundle'; items: ReplyDataBlock[] }
   | null
 
-/** 员工确认卡载荷（行程报销 / 个人 Skill 落盘等） */
+/** 员工确认卡载荷（行程报销 / 个人 Skill 落盘 / 执行计划等） */
 export interface ConfirmationPendingData {
-  confirm_kind?: 'skill_pack' | string
+  confirm_kind?: 'skill_pack' | 'agent_plan' | string
   task_id?: string
   token?: string
   expire_at?: string
+  /** 计划确认正文（也可在 preview.plan_text） */
+  plan_text?: string | null
   preview?: {
     kind?: string
     action?: 'create' | 'update' | string
@@ -72,6 +74,16 @@ export interface ConfirmationPendingData {
     expense_id?: number
     draft_id?: string | number
     total_amount?: number | string
+    plan_text?: string
+    risky?: boolean
+    steps?: Array<{
+      index?: number
+      tool?: string
+      summary?: string
+      side_effect?: boolean
+      arg_keys?: string[]
+    }>
+    message_preview?: string
   }
   /** 确认完成后的回写字段（可选） */
   decision?: 'confirm' | 'reject' | string
@@ -136,6 +148,13 @@ export interface RunProgress {
     status: string
     summary?: string
     duration_ms?: number
+  }>
+  /** 运行内动态 Todo（控制面） */
+  todos?: Array<{
+    id: string
+    title: string
+    status: string
+    evidence?: string
   }>
   updated_at: string
 }

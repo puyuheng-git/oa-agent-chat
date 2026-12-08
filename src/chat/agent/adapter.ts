@@ -4,7 +4,17 @@
  */
 
 import type { RunProgress } from '../api'
-import type { AgentTask, ApprovalItem, ArtifactFile, StepStatus, ToolCallEvent, ToolCallKind, ToolCallStatus } from '../types'
+import type {
+  AgentTask,
+  AgentTodoItem,
+  AgentTodoStatus,
+  ApprovalItem,
+  ArtifactFile,
+  StepStatus,
+  ToolCallEvent,
+  ToolCallKind,
+  ToolCallStatus,
+} from '../types'
 
 export interface AgentEventHandlers {
   onTask?: (task: AgentTask | null) => void
@@ -52,8 +62,31 @@ function emptyTask(name: string, mock: boolean): AgentTask {
     tools: [],
     artifacts: [],
     approvals: [],
+    todos: [],
     mock,
   }
+}
+
+const TODO_STATUSES = new Set<AgentTodoStatus>(['pending', 'in_progress', 'done', 'cancelled'])
+
+export function mapProgressTodos(
+  raw: RunProgress['todos'] | undefined,
+): AgentTodoItem[] {
+  if (!Array.isArray(raw)) return []
+  const out: AgentTodoItem[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const id = String(item.id || '').trim()
+    const title = String(item.title || '').trim()
+    if (!id || !title) continue
+    const st = String(item.status || 'pending').trim().toLowerCase() as AgentTodoStatus
+    const status = TODO_STATUSES.has(st) ? st : 'pending'
+    const row: AgentTodoItem = { id, title, status }
+    const evidence = String(item.evidence || '').trim()
+    if (evidence) row.evidence = evidence.slice(0, 240)
+    out.push(row)
+  }
+  return out
 }
 
 /** 将 RunProgress.phase 映射为 Agent 顶层状态 */
@@ -439,6 +472,7 @@ export class LiveAgentAdapter implements AgentAdapter {
     this.task.status = mapPhaseToStatus(p.phase)
     this.task.steps = p.steps.map(mapProgressStep)
     this.task.tools = p.activities.map(mapProgressActivity)
+    this.task.todos = mapProgressTodos(p.todos)
     this.emit()
   }
 

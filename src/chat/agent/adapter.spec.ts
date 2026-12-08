@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import type { AgentTask } from '../types'
-import { LiveAgentAdapter, MockAgentAdapter, mapRunStatus } from './adapter'
+import { LiveAgentAdapter, MockAgentAdapter, mapProgressTodos, mapRunStatus } from './adapter'
 
 describe('mapRunStatus', () => {
   it('maps orchestrator waiting_input to waiting_input', () => {
@@ -45,6 +45,40 @@ describe('LiveAgentAdapter.applyProgress', () => {
     expect(t.steps).toHaveLength(4)
     live.applyProgress({ ...progress, seq: 1, current_label: '旧' })
     expect(tasks.at(-1)!.currentLabel).toContain('MCP')
+  })
+
+  it('applyProgress 映射 todos', () => {
+    const tasks: AgentTask[] = []
+    const live = new LiveAgentAdapter({
+      onTask: (t) => {
+        if (t) tasks.push(t)
+      },
+    })
+    live.startFromUserMessage('多步')
+    live.applyProgress({
+      run_id: 'r-todo',
+      seq: 2,
+      phase: 'calling_tools',
+      current_label: '执行中',
+      progress: 40,
+      updated_at: '',
+      steps: [],
+      activities: [],
+      todos: [
+        { id: 't1', title: '查列表', status: 'done' },
+        { id: 't2', title: '导出', status: 'in_progress', evidence: 'builtin.export' },
+        { id: '', title: '坏数据', status: 'pending' },
+      ],
+    })
+    const t = tasks.at(-1)!
+    expect(t.todos).toHaveLength(2)
+    expect(t.todos[0].status).toBe('done')
+    expect(t.todos[1].evidence).toBe('builtin.export')
+  })
+
+  it('mapProgressTodos 归一化非法 status', () => {
+    expect(mapProgressTodos([{ id: 'a', title: 'x', status: 'weird' }])[0].status).toBe('pending')
+    expect(mapProgressTodos(undefined)).toEqual([])
   })
 
   it('progress activities kind=subagent 映射为子 Agent', () => {

@@ -268,6 +268,7 @@ function rememberThreadMessages(id: string, items: Awaited<ReturnType<typeof get
     tools: [],
     artifacts: [file],
     approvals: [],
+    todos: [],
     mock: false,
   }
 }

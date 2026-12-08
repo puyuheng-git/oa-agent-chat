@@ -74,6 +74,7 @@ describe('delivery', () => {
         },
       ],
       approvals: [],
+      todos: [],
       mock: true,
     }
     const d = buildDelivery({ type: 'text', content: 'ok', data: null }, task)
