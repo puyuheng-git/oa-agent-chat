@@ -469,6 +469,10 @@ Idempotency-Key: <uuid>    # 非 GET 写请求，每次新建
 | `GET/POST/PATCH/DELETE` | `/v1/chat/threads...` | 线程列表、新建、历史、重命名/归档、删除 |
 | `GET/DELETE` | `/v1/chat/memory...` | 记忆列表、单删、清空（`confirm=true`） |
 | `GET` | `/v1/chat/exports/{ticket}` | 导出文件下载（须带 Bearer，不能 `window.open`） |
+| `POST` | `/v1/chat/confirmations/{task_id}` | 员工确认：写操作 / Skill 落盘 / **执行计划**（`confirm_kind=agent_plan`） |
+| `GET` | `/v1/chat/runs/{run_id}/progress` | 运行进度；含 `todos[]`（任务清单） |
+
+确认卡：`reply.type=confirmation_pending`。计划闸时 `data.confirm_kind=agent_plan`，展示 `plan_text` / `preview.steps`。任务检查器根据 SSE/轮询 `progress.todos` 渲染 Todo 列表。
 
 流式请求体示例：
 

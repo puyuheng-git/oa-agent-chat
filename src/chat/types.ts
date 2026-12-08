@@ -119,6 +119,16 @@ export interface ApprovalItem {
   status: ApprovalStatus
 }
 
+/** 运行内动态 Todo（与 Agent progress.todos 对齐） */
+export type AgentTodoStatus = 'pending' | 'in_progress' | 'done' | 'cancelled'
+
+export interface AgentTodoItem {
+  id: string
+  title: string
+  status: AgentTodoStatus
+  evidence?: string
+}
+
 export interface AgentTask {
   id: string
   name: string
@@ -133,6 +143,8 @@ export interface AgentTask {
   tools: ToolCallEvent[]
   artifacts: ArtifactFile[]
   approvals: ApprovalItem[]
+  /** 运行内 Todo；无则空数组 */
+  todos: AgentTodoItem[]
   /** true = 演示数据，非真实 Agent 执行结果 */
   mock: boolean
 }

@@ -4,6 +4,7 @@ import { ElMessage } from 'element-plus'
 import { copyText } from '../../shared/clipboard'
 import { agentStatusMeta, formatTime } from '../agent/status'
 import type { AgentTask } from '../types'
+import TodoListCard from './TodoListCard.vue'
 
 const props = defineProps<{ task: AgentTask; threadId?: string }>()
 
@@ -42,6 +43,7 @@ async function copyThreadId() {
     >
       {{ task.currentLabel }}
     </p>
+    <TodoListCard v-if="task.todos?.length" :todos="task.todos" />
     <dl class="meta">
       <div class="created">
         <dt>创建</dt>

@@ -20,13 +20,39 @@ const showBody = ref(false)
 
 const preview = computed(() => props.data.preview || {})
 const isSkill = computed(() => (props.data.confirm_kind || preview.value.kind) === 'skill_pack')
+const isPlan = computed(
+  () => (props.data.confirm_kind || preview.value.kind) === 'agent_plan',
+)
 const actionLabel = computed(() => (preview.value.action === 'update' ? '更新' : '创建'))
+const planText = computed(() => {
+  const fromData = (props.data.plan_text || '').trim()
+  if (fromData) return fromData
+  return String(preview.value.plan_text || '').trim()
+})
+const planSteps = computed(() => {
+  const steps = preview.value.steps
+  return Array.isArray(steps) ? steps : []
+})
 const title = computed(() => {
+  if (isPlan.value) return '确认执行计划'
   if (isSkill.value) {
     const name = preview.value.name || '未命名'
     return `确认${actionLabel.value}个人 Skill「${name}」`
   }
   return '请确认操作'
+})
+const confirmButtonLabel = computed(() => {
+  if (isPlan.value) return '确认执行'
+  if (isSkill.value) return `确认${actionLabel.value}`
+  return '确认'
+})
+const doneLabel = computed(() => {
+  if (done.value === 'reject') {
+    return isPlan.value ? '已取消，未执行' : '已取消，未保存'
+  }
+  if (isPlan.value) return '已确认，开始执行'
+  if (isSkill.value) return '已确认写入'
+  return '已确认'
 })
 
 async function act(kind: 'confirm' | 'reject') {
@@ -57,8 +83,23 @@ async function act(kind: 'confirm' | 'reject') {
       <el-icon color="#F79009"><WarningFilled /></el-icon>
       <strong>{{ title }}</strong>
     </div>
-    <p v-if="content" class="desc">{{ content }}</p>
-    <template v-if="isSkill">
+    <p v-if="content && !isPlan" class="desc">{{ content }}</p>
+    <template v-if="isPlan">
+      <p v-if="preview.message_preview" class="meta">
+        <span class="label">问题</span>{{ preview.message_preview }}
+      </p>
+      <p v-if="preview.risky" class="risk-hint">包含写操作或副作用，确认后才会执行。</p>
+      <ol v-if="planSteps.length" class="plan-steps">
+        <li v-for="(s, i) in planSteps" :key="s.index ?? i">
+          <span class="tool">{{ s.tool || '工具' }}</span>
+          <span v-if="s.side_effect" class="side">写</span>
+          <span v-if="s.summary" class="sum">{{ s.summary }}</span>
+        </li>
+      </ol>
+      <pre v-else-if="planText" class="md plan-md">{{ planText }}</pre>
+      <p v-else-if="content" class="desc">{{ content }}</p>
+    </template>
+    <template v-else-if="isSkill">
       <p v-if="preview.description" class="meta">
         <span class="label">描述</span>{{ preview.description }}
       </p>
@@ -72,11 +113,11 @@ async function act(kind: 'confirm' | 'reject') {
         {{ loading === 'reject' ? '处理中…' : '取消' }}
       </button>
       <button type="button" class="approve" :disabled="!!loading" @click="act('confirm')">
-        {{ loading === 'confirm' ? '处理中…' : isSkill ? `确认${actionLabel}` : '确认' }}
+        {{ loading === 'confirm' ? '处理中…' : confirmButtonLabel }}
       </button>
     </div>
     <div v-else class="result">
-      {{ done === 'confirm' ? '已确认写入' : '已取消，未保存' }}
+      {{ doneLabel }}
     </div>
   </div>
 </template>
@@ -163,5 +204,42 @@ async function act(kind: 'confirm' | 'reject') {
   margin-top: 10px;
   font-size: 12px;
   color: #b54708;
+}
+.risk-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #b54708;
+  font-weight: 600;
+}
+.plan-steps {
+  margin: 10px 0 0;
+  padding-left: 1.25rem;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ds-body, #344054);
+}
+.plan-steps li {
+  margin-bottom: 4px;
+}
+.plan-steps .tool {
+  font-weight: 600;
+  color: var(--ds-title, #101828);
+}
+.plan-steps .side {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: #fef3c7;
+  color: #b54708;
+}
+.plan-steps .sum {
+  margin-left: 6px;
+  color: var(--ds-muted, #667085);
+}
+.plan-md {
+  max-height: 280px;
 }
 </style>
