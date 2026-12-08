@@ -935,11 +935,6 @@ async function onReject(id: string) {
   }
 }
 
-function onOpenTools() {
-  activeNav.value = 'tools'
-  ElMessage.info(`可用能力：${skillNames.value.join('、') || '暂无'}。工具中心完整目录待后端开放。`)
-}
-
 function onRegenerate(msg: ChatMessage) {
   const idx = messages.value.findIndex((m) => m.id === msg.id)
   if (idx <= 0) return
@@ -1081,7 +1076,6 @@ defineExpose({
       @example="send"
       @regenerate="onRegenerate"
       @confirm-resolved="onConfirmResolved"
-      @open-tools="onOpenTools"
       @toggle-page-attach="togglePageAttach"
       @approve="onApprove"
       @reject="onReject"

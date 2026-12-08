@@ -32,7 +32,6 @@ const emit = defineEmits<{
   example: [text: string]
   regenerate: [msg: ChatMessage]
   confirmResolved: [msg: ChatMessage, reply: Reply]
-  'open-tools': []
   'toggle-page-attach': []
 }>()
 
@@ -100,7 +99,6 @@ function onDrop(e: DragEvent) {
       @update:attachments="emit('update:attachments', $event)"
       @send="emit('send')"
       @stop="emit('stop')"
-      @open-tools="emit('open-tools')"
       @toggle-page-attach="emit('toggle-page-attach')"
     />
   </section>
