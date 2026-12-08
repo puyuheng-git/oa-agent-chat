@@ -6,6 +6,7 @@ import {
   PAGE_MSG_SNAPSHOT_RESULT,
 } from '../page-agent/host/protocol'
 import { postToOaParent } from './oa-relay'
+import { snapshotToModelMarkdown, type SnapshotMarkdownOptions } from './page-snapshot-md'
 
 export {
   PAGE_MSG_PING,
@@ -82,12 +83,18 @@ export function requestPageSnapshot(timeoutMs = 5000): Promise<PageSnapshot> {
 
 /**
  * 将用户原文与快照拼成发给模型的 message（气泡仍只用原文）。
+ * 快照块为全量 Markdown（不截行不砍列），便于主/子 Agent 阅读。
  * @param userText 用户可见原文
  * @param snapshot 页面快照
+ * @param options 编译选项（scope 预留选区）
  */
-export function composeWireMessage(userText: string, snapshot: PageSnapshot): string {
-  const json = JSON.stringify(snapshot)
-  const block = `\n\n${SNAPSHOT_MARK_START}\n\`\`\`json\n${json}\n\`\`\`\n${SNAPSHOT_MARK_END}`
+export function composeWireMessage(
+  userText: string,
+  snapshot: PageSnapshot,
+  options?: SnapshotMarkdownOptions,
+): string {
+  const md = snapshotToModelMarkdown(snapshot, options)
+  const block = `\n\n${SNAPSHOT_MARK_START}\n${md}\n${SNAPSHOT_MARK_END}`
   return `${userText.trim()}${block}`
 }
 

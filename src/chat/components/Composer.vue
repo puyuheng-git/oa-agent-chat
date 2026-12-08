@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Paperclip, Promotion, VideoPause, Monitor } from '@element-plus/icons-vue'
+import { Paperclip, Promotion, VideoPause, Tools, Monitor } from '@element-plus/icons-vue'
 import type { InputInstance } from 'element-plus'
 import AttachmentList from './AttachmentList.vue'
 import type { PendingAttachment } from '../types'
@@ -31,6 +31,7 @@ const emit = defineEmits<{
   send: []
   stop: []
   'update:attachments': [items: PendingAttachment[]]
+  'open-tools': []
   'toggle-page-attach': []
 }>()
 
@@ -150,6 +151,12 @@ function removeAtt(id: string) {
               <button type="button" class="tool-btn" @click="pickFiles">
                 <el-icon :size="16"><Paperclip /></el-icon>
                 <span>附件</span>
+              </button>
+            </el-tooltip>
+            <el-tooltip content="查看当前可用的 OA 查询能力" placement="top">
+              <button type="button" class="tool-btn" @click="emit('open-tools')">
+                <el-icon :size="16"><Tools /></el-icon>
+                <span>工具</span>
               </button>
             </el-tooltip>
             <el-tooltip

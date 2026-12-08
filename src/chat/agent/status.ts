@@ -37,6 +37,7 @@ const TOOL_KIND: Record<ToolCallKind, StatusMeta> = {
   skill: { label: 'Skill', color: '#5925DC', bg: '#F4F3FF' },
   mcp: { label: 'MCP', color: '#026AA2', bg: '#E0F2FE' },
   oa_invoke: { label: 'OA', color: '#B54708', bg: '#FFFAEB' },
+  subagent: { label: '子 Agent', color: '#087443', bg: '#E8F8EF' },
 }
 
 export function agentStatusMeta(s: AgentStatus): StatusMeta {
@@ -52,7 +53,9 @@ export function toolStatusMeta(s: ToolCallStatus): StatusMeta {
 }
 
 export function toolKindMeta(k: ToolCallKind | string): StatusMeta {
-  if (k === 'tool' || k === 'skill' || k === 'mcp' || k === 'oa_invoke') return TOOL_KIND[k]
+  if (k === 'tool' || k === 'skill' || k === 'mcp' || k === 'oa_invoke' || k === 'subagent') {
+    return TOOL_KIND[k]
+  }
   return TOOL_KIND.tool
 }
 

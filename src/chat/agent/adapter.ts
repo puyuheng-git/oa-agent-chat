@@ -106,7 +106,15 @@ function mapActivityStatus(status: string): ToolCallStatus {
 }
 
 function mapActivityKind(kind: string): ToolCallKind {
-  if (kind === 'tool' || kind === 'skill' || kind === 'mcp' || kind === 'oa_invoke') return kind
+  if (
+    kind === 'tool' ||
+    kind === 'skill' ||
+    kind === 'mcp' ||
+    kind === 'oa_invoke' ||
+    kind === 'subagent'
+  ) {
+    return kind
+  }
   return 'tool'
 }
 

@@ -86,7 +86,7 @@ export interface TaskStep {
   finishedAt?: number
 }
 
-export type ToolCallKind = 'tool' | 'skill' | 'mcp' | 'oa_invoke'
+export type ToolCallKind = 'tool' | 'skill' | 'mcp' | 'oa_invoke' | 'subagent'
 
 export interface ToolCallEvent {
   id: string

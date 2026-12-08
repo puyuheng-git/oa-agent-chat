@@ -47,6 +47,38 @@ describe('LiveAgentAdapter.applyProgress', () => {
     expect(tasks.at(-1)!.currentLabel).toContain('MCP')
   })
 
+  it('progress activities kind=subagent 映射为子 Agent', () => {
+    const tasks: AgentTask[] = []
+    const live = new LiveAgentAdapter({
+      onTask: (t) => {
+        if (t) tasks.push(t)
+      },
+    })
+    live.startFromUserMessage('附带当前页')
+    live.applyProgress({
+      run_id: 'r-sa',
+      seq: 3,
+      phase: 'calling_tools',
+      current_label: '子 Agent（页面理解）工作中…',
+      progress: 40,
+      updated_at: '',
+      steps: [],
+      activities: [
+        {
+          id: 'subagent:sa_1',
+          kind: 'subagent',
+          name: 'page',
+          status: 'running',
+          summary: '子 Agent（页面理解）工作中…',
+        },
+      ],
+    })
+    const t = tasks.at(-1)!
+    expect(t.currentLabel).toContain('子 Agent')
+    expect(t.tools[0].kind).toBe('subagent')
+    expect(t.tools[0].name).toBe('page')
+  })
+
   it('新轮次 start 后低 seq 的 applyProgress 仍会更新', () => {
     const tasks: AgentTask[] = []
     const live = new LiveAgentAdapter({

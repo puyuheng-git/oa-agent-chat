@@ -3,6 +3,9 @@ import { computed, ref } from 'vue'
 import {
   Document,
   Plus,
+  Setting,
+  Stamp,
+  Tools,
   OfficeBuilding,
   List,
   Fold,
@@ -39,6 +42,7 @@ const renamingId = ref<string | null>(null)
 const renameDraft = ref('')
 /** 分区展开状态独立于侧栏收起；对话页默认折叠，把高度留给历史会话 */
 const workspaceOpen = ref(false)
+const manageOpen = ref(false)
 
 const workspaceItems: { key: NavKey; label: string; icon: unknown }[] = [
   { key: 'workspace', label: 'Skill管理', icon: OfficeBuilding },
@@ -47,10 +51,17 @@ const workspaceItems: { key: NavKey; label: string; icon: unknown }[] = [
   { key: 'knowledge', label: '企业知识库', icon: Collection },
 ]
 
+const manageItems: { key: NavKey; label: string; icon: unknown }[] = [
+  { key: 'tools', label: '工具中心', icon: Tools },
+  { key: 'approvals', label: '审批中心', icon: Stamp },
+  { key: 'settings', label: '设置', icon: Setting },
+]
+
 type CollapsedNavKey = NavKey | 'memory'
 const collapsedNavItems: { key: CollapsedNavKey; label: string; icon: unknown }[] = [
   ...workspaceItems,
   { key: 'memory', label: '我的记忆', icon: Notebook },
+  ...manageItems,
 ]
 
 function onCollapsedNav(key: CollapsedNavKey) {
@@ -95,6 +106,10 @@ function onRemove(id: string, e: Event) {
 
 function toggleWorkspace() {
   workspaceOpen.value = !workspaceOpen.value
+}
+
+function toggleManage() {
+  manageOpen.value = !manageOpen.value
 }
 </script>
 
@@ -190,7 +205,7 @@ function toggleWorkspace() {
       </button>
     </nav>
 
-    <!-- 展开态底部停靠：工作空间 -->
+    <!-- 展开态底部停靠：工作空间 + 管理中心 -->
     <div v-else class="sidebar-dock">
       <nav class="dock-block" aria-label="工作空间">
         <button
@@ -217,9 +232,39 @@ function toggleWorkspace() {
                 <span>{{ item.label }}</span>
                 <span v-if="activeNav === item.key" class="nav-dot" aria-hidden="true" />
               </button>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      <nav class="dock-block manage" aria-label="管理中心">
+        <button
+          type="button"
+          class="group-toggle"
+          :aria-expanded="manageOpen"
+          @click="toggleManage"
+        >
+          <span>管理中心</span>
+          <el-icon :size="14" :class="['chevron', { open: manageOpen }]"><ArrowDown /></el-icon>
+        </button>
+        <div :class="['accordion', { open: manageOpen }]">
+          <div class="accordion-inner">
+            <div class="group-body manage-body">
               <button type="button" class="nav-item" title="我的记忆" @click="emit('open-memory')">
                 <el-icon :size="18"><Notebook /></el-icon>
                 <span>我的记忆</span>
+              </button>
+              <button
+                v-for="item in manageItems"
+                :key="item.key"
+                type="button"
+                :class="['nav-item', { active: activeNav === item.key }]"
+                :title="item.label"
+                @click="emit('update:activeNav', item.key)"
+              >
+                <el-icon :size="18"><component :is="item.icon" /></el-icon>
+                <span>{{ item.label }}</span>
+                <span v-if="activeNav === item.key" class="nav-dot" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -610,6 +655,10 @@ function toggleWorkspace() {
   background: rgba(255, 255, 255, 0.09);
   border-color: rgba(255, 255, 255, 0.16);
 }
+.dock-block.manage {
+  min-height: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
 .group-toggle {
   width: 100%;
   display: flex;
@@ -660,6 +709,10 @@ function toggleWorkspace() {
   flex-direction: column;
   gap: 2px;
   padding: 0 4px 6px;
+}
+.manage-body {
+  padding-bottom: 8px;
+  gap: 3px;
 }
 
 .nav-item {

@@ -11,6 +11,7 @@ function kindLabel(k: string) {
     skill: 'Skill',
     mcp: 'MCP',
     oa_invoke: 'OA',
+    subagent: '子 Agent',
   }
   return map[k] || '工具'
 }
