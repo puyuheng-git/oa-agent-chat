@@ -45,6 +45,14 @@ export interface ChatMessage {
   thinking?: string
   /** 流式中思考段尚未闭合 */
   thinkingActive?: boolean
+  /** 子 Agent 独立思考块；流式按 id 归并，正文开始或本轮结束时 active 置否 */
+  subagentThinking?: Array<{
+    id: string
+    type: string
+    label: string
+    content: string
+    active: boolean
+  }>
   reply?: Reply
   runId?: string
   streaming?: boolean

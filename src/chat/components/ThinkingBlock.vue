@@ -7,6 +7,8 @@ const props = defineProps<{
   /** 流式中思考段未闭合 */
   active?: boolean
   streaming?: boolean
+  /** 有标题时替代默认文案；进行中追加「思考中」 */
+  title?: string
 }>()
 
 /** 默认收起为单行；用户可展开多行。 */
@@ -20,7 +22,10 @@ watch(
   },
 )
 
-const label = computed(() => (props.active ? '正在思考' : '思考过程'))
+const label = computed(() => {
+  if (props.title) return props.active ? `${props.title} · 思考中` : props.title
+  return props.active ? '正在思考' : '思考过程'
+})
 
 /** 未展开时展示最新一行（非空）。 */
 const preview = computed(() => {
