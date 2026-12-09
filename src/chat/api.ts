@@ -614,36 +614,58 @@ export interface UploadedAttachment {
   media_kind: string
 }
 
-/** 整批上传。FormData 字段名为 files；不设置 Content-Type，由浏览器写 multipart 边界。signal 中止时以 AbortError 拒绝。 */
+/** 附件上传默认超时（避免一直停在「上传中」）。 */
+export const UPLOAD_TIMEOUT_MS = 120_000
+
+/** 整批上传。FormData 字段名为 files；不设置 Content-Type，由浏览器写 multipart 边界。signal 中止时以 AbortError 拒绝；超时抛普通 Error。 */
 export async function uploadAttachments(files: File[], signal?: AbortSignal): Promise<UploadedAttachment[]> {
   if (signal?.aborted) throw new DOMException('已取消上传', 'AbortError')
   const form = new FormData()
   for (const file of files) form.append('files', file, file.name)
-  const resp = await fetch(apiUrl('/v1/chat/attachments'), {
-    method: 'POST',
-    headers: { Accept: 'application/json', ...auth() },
-    credentials: import.meta.env.VITE_API_BASE_URL ? 'omit' : 'same-origin',
-    body: form,
-    signal,
-  })
-  const text = await resp.text()
-  let data: any = null
+
+  const local = new AbortController()
+  let timedOut = false
+  const onAbort = () => local.abort()
+  signal?.addEventListener('abort', onAbort)
+  const timer = window.setTimeout(() => {
+    timedOut = true
+    local.abort()
+  }, UPLOAD_TIMEOUT_MS)
+
   try {
-    data = text ? JSON.parse(text) : null
-  } catch {
-    data = null
+    const resp = await fetch(apiUrl('/v1/chat/attachments'), {
+      method: 'POST',
+      headers: { Accept: 'application/json', ...auth() },
+      credentials: import.meta.env.VITE_API_BASE_URL ? 'omit' : 'same-origin',
+      body: form,
+      signal: local.signal,
+    })
+    const text = await resp.text()
+    let data: any = null
+    try {
+      data = text ? JSON.parse(text) : null
+    } catch {
+      data = null
+    }
+    if (!resp.ok) {
+      const err = data?.error
+      throw new ApiError(resp.status, err?.code ?? 'HTTP_ERROR', err?.message ?? `请求失败（HTTP ${resp.status}）`)
+    }
+    const rows = Array.isArray(data?.files) ? data.files : []
+    return rows.map((row: any) => ({
+      file_id: String(row?.file_id ?? ''),
+      filename: String(row?.filename ?? ''),
+      size_bytes: Number(row?.size_bytes ?? 0),
+      media_kind: String(row?.media_kind ?? ''),
+    }))
+  } catch (e) {
+    if (signal?.aborted) throw new DOMException('已取消上传', 'AbortError')
+    if (timedOut) throw new Error('上传超时，请检查网络后重试')
+    throw e
+  } finally {
+    window.clearTimeout(timer)
+    signal?.removeEventListener('abort', onAbort)
   }
-  if (!resp.ok) {
-    const err = data?.error
-    throw new ApiError(resp.status, err?.code ?? 'HTTP_ERROR', err?.message ?? `请求失败（HTTP ${resp.status}）`)
-  }
-  const rows = Array.isArray(data?.files) ? data.files : []
-  return rows.map((row: any) => ({
-    file_id: String(row?.file_id ?? ''),
-    filename: String(row?.filename ?? ''),
-    size_bytes: Number(row?.size_bytes ?? 0),
-    media_kind: String(row?.media_kind ?? ''),
-  }))
 }
 
 export type StreamHandlers = {

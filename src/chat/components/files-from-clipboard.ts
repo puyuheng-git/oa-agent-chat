@@ -2,21 +2,22 @@ import type { PendingAttachment } from '../types'
 
 const CLIP_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
 const ACCEPT_EXT = new Set([
-  'xlsx', 'xls', 'docx', 'pdf', 'md', 'markdown', 'txt', 'csv', 'png', 'jpg', 'jpeg', 'webp', 'gif',
+  'xlsx', 'xls', 'doc', 'docx', 'pdf', 'md', 'markdown', 'txt', 'csv', 'png', 'jpg', 'jpeg', 'webp', 'gif',
 ])
 const ACCEPT_MIME = new Set([
   ...CLIP_IMAGE_TYPES,
   'application/pdf',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'application/vnd.ms-excel',
+  'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'text/csv',
   'text/plain',
   'text/markdown',
 ])
 
-export const ACCEPT = '.xlsx,.xls,.docx,.pdf,.md,.markdown,.txt,.csv,.png,.jpg,.jpeg,.webp,.gif'
-export const TYPE_HINT = '只能上传 Excel、Word、PDF、Markdown、TXT、CSV，以及 png、jpeg、webp、gif 图片'
+export const ACCEPT = '.xlsx,.xls,.doc,.docx,.pdf,.md,.markdown,.txt,.csv,.png,.jpg,.jpeg,.webp,.gif'
+export const TYPE_HINT = '只能上传 Excel（xls/xlsx）、Word（doc/docx）、PDF、Markdown、TXT、CSV，以及 png、jpeg、webp、gif 图片'
 
 export function fileAllowed(file: File): boolean {
   const ext = file.name.includes('.') ? (file.name.split('.').pop() ?? '').toLowerCase() : ''

@@ -1,7 +1,7 @@
 ﻿<script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { errorMessage } from '../shared/http'
+import { errorMessage, setUnauthenticatedHandler } from '../shared/http'
 import {
   clearTicket,
   createThread,
@@ -18,6 +18,8 @@ import {
   patchThread,
   assistantDisplayFields,
   pollSettings,
+  refreshDelayMs,
+  refreshSession,
   sendMessageStream,
   StreamAbortedError,
   uploadAttachments,
@@ -79,6 +81,8 @@ const LOAD_SOFT_TIP_MS = 3000
 const LOAD_ORCHESTRATOR_DOWN_MS = 15000
 let loadSoftTipTimer: number | undefined
 let loadFailTimer: number | undefined
+/** ticket / office token 静默续期定时器 */
+let sessionRefreshTimer: number | undefined
 
 const input = ref('')
 const sending = ref(false)
@@ -320,9 +324,35 @@ function startLoadTimers() {
   }, LOAD_ORCHESTRATOR_DOWN_MS)
 }
 
+function clearSessionRefresh() {
+  if (sessionRefreshTimer !== undefined) {
+    window.clearTimeout(sessionRefreshTimer)
+    sessionRefreshTimer = undefined
+  }
+}
+
+function scheduleSessionRefresh(expiresIn: number) {
+  clearSessionRefresh()
+  const delay = refreshDelayMs(expiresIn)
+  sessionRefreshTimer = window.setTimeout(async () => {
+    sessionRefreshTimer = undefined
+    if (state.value !== 'ready' || !hasTicket()) return
+    try {
+      const r = await refreshSession()
+      scheduleSessionRefresh(r.expires_in)
+    } catch (e) {
+      const status = (e as { status?: number }).status
+      if (status === 401) expire()
+      // 其它错误稍后按最短间隔再试，避免短暂网络抖动直接踢出
+      else scheduleSessionRefresh(60)
+    }
+  }, delay)
+}
+
 function expire(message?: string) {
   clearTicket()
   clearLoadTimers()
+  clearSessionRefresh()
   abortCtrl?.abort()
   if (message) loadError.value = message
   relaunchFailed.value = false
@@ -388,6 +418,7 @@ async function applyOpenedSession(s: ChatSessionInfo) {
   }
   if (activeConversationId.value) await loadMessagesForThread(activeConversationId.value)
   state.value = 'ready'
+  scheduleSessionRefresh(s.expires_in || 1800)
   void refreshPageAgentAvailability()
 }
 
@@ -517,12 +548,16 @@ onMounted(async () => {
     if (window.innerWidth <= 768) sidebarCollapsed.value = true
   }
   window.addEventListener('resize', onResize)
+  // 走 request() 的接口统一 401 → 会话失效；上传用裸 fetch 仍靠各处显式处理
+  setUnauthenticatedHandler(() => expire())
   await bootstrap()
 })
 
 onBeforeUnmount(() => {
+  setUnauthenticatedHandler(null)
   if (onResize) window.removeEventListener('resize', onResize)
   clearLoadTimers()
+  clearSessionRefresh()
   pollTimers.forEach((t) => window.clearTimeout(t))
   abortCtrl?.abort()
   liveAdapter.dispose()
@@ -580,7 +615,12 @@ let sendInFlight = false
 async function send(text?: string) {
   const message = (text ?? input.value).trim()
   const pending = attachments.value.slice()
-  if (sendInFlight || !canSendMessage(message, pending.length, sending.value) || !hasTicket()) return
+  if (!hasTicket()) return
+  if (sendInFlight || sending.value) {
+    ElMessage.info(pending.length ? '正在上传附件，请稍候' : '正在发送，请稍候')
+    return
+  }
+  if (!canSendMessage(message, pending.length, false)) return
   ensureActiveThread()
 
   sendInFlight = true

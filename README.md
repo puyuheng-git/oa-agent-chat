@@ -453,7 +453,7 @@ Idempotency-Key: <uuid>    # 非 GET 写请求，每次新建
 | `401`（对话中） | 清 ticket → `expired` |
 | `≥500` 或网络失败（bootstrap） | → `orchestrator_down` |
 
-说明：客户端虽暴露 `POST /v1/chat/session/refresh`，**当前 UI 未做静默续期定时器**；过期须从 OA 重新带 `launch` 进入。
+说明：打开会话后壳会按 `expires_in` 在过期前约 2 分钟调用 `POST /v1/chat/session/refresh` 静默续期（同时可能 remint office token）；续期 401 时进入「会话已失效」并可从 OA 重新进入。
 
 ### 8.2 主要接口一览
 

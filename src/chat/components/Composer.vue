@@ -50,6 +50,7 @@ watch(
 )
 const attachHint = computed(() => {
   if (!props.attachments.length) return ''
+  if (props.sending) return `正在上传并发送 ${props.attachments.length} 个附件…`
   return `已选择 ${props.attachments.length} 个附件（本地待发送）`
 })
 
@@ -123,7 +124,7 @@ function removeAtt(id: string) {
 <template>
   <div class="composer" @paste="onPaste">
     <div class="composer-inner">
-      <AttachmentList :items="attachments" @remove="removeAtt" />
+      <AttachmentList :items="attachments" :uploading="sending" @remove="removeAtt" />
       <p v-if="attachHint" class="attach-status">{{ attachHint }}</p>
       <p v-if="pendingPageAttach" class="page-attach-status">
         将附带当前 OA 页面
