@@ -463,16 +463,20 @@ export class LiveAgentAdapter implements AgentAdapter {
 
   applyProgress(p: RunProgress) {
     if (!this.task) this.task = emptyTask('当前任务', false)
-    else if (this.task.id !== p.run_id) this.lastSeq = -1
-    if (p.seq < this.lastSeq) return
-    this.lastSeq = p.seq
-    this.task.id = p.run_id
-    this.task.progress = p.progress
-    this.task.currentLabel = p.current_label
-    this.task.status = mapPhaseToStatus(p.phase)
-    this.task.steps = p.steps.map(mapProgressStep)
-    this.task.tools = p.activities.map(mapProgressActivity)
-    this.task.todos = mapProgressTodos(p.todos)
+    // 队列早期 progress 可能只有 phase/label，无 run_id；有 run_id 且换轮时重置 seq
+    else if (p.run_id && this.task.id !== p.run_id) this.lastSeq = -1
+    // 残缺快照（排队/worker 起步）常无 seq；缺省则沿用 lastSeq，避免闸门失效
+    const seq = typeof p.seq === 'number' && Number.isFinite(p.seq) ? p.seq : this.lastSeq
+    if (seq < this.lastSeq) return
+    this.lastSeq = seq
+    if (p.run_id) this.task.id = p.run_id
+    if (typeof p.progress === 'number' && Number.isFinite(p.progress)) this.task.progress = p.progress
+    if (typeof p.current_label === 'string') this.task.currentLabel = p.current_label
+    if (p.phase) this.task.status = mapPhaseToStatus(p.phase)
+    // 后端排队/起步事件不含 steps、activities；缺字段时保留已有列表，勿对 undefined.map
+    if (Array.isArray(p.steps)) this.task.steps = p.steps.map(mapProgressStep)
+    if (Array.isArray(p.activities)) this.task.tools = p.activities.map(mapProgressActivity)
+    if (p.todos !== undefined) this.task.todos = mapProgressTodos(p.todos)
     this.emit()
   }
 
