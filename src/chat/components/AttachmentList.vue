@@ -3,13 +3,17 @@ import { Document, Close } from '@element-plus/icons-vue'
 import type { PendingAttachment } from '../types'
 import { isImageAttachment } from '../api'
 
-defineProps<{ items: PendingAttachment[] }>()
+const props = defineProps<{ items: PendingAttachment[]; uploading?: boolean }>()
 const emit = defineEmits<{ remove: [id: string] }>()
 
 function sizeLabel(n: number) {
   if (n < 1024) return `${n} B`
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
   return `${(n / 1024 / 1024).toFixed(1)} MB`
+}
+
+function phaseLabel() {
+  return props.uploading ? '上传中…' : '待发送（本地）'
 }
 </script>
 
@@ -20,9 +24,15 @@ function sizeLabel(n: number) {
       <el-icon v-else class="ico"><Document /></el-icon>
       <div class="meta">
         <span class="name" :title="a.name">{{ a.name }}</span>
-        <span class="size">{{ sizeLabel(a.size) }} · 待发送（本地）</span>
+        <span class="size">{{ sizeLabel(a.size) }} · {{ phaseLabel() }}</span>
       </div>
-      <button type="button" class="rm" aria-label="移除附件" @click="emit('remove', a.id)">
+      <button
+        type="button"
+        class="rm"
+        aria-label="移除附件"
+        :disabled="uploading"
+        @click="emit('remove', a.id)"
+      >
         <el-icon><Close /></el-icon>
       </button>
     </li>
