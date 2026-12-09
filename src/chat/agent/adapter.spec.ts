@@ -113,6 +113,35 @@ describe('LiveAgentAdapter.applyProgress', () => {
     expect(t.tools[0].name).toBe('page')
   })
 
+  it('残缺 progress（无 steps/activities）不抛错且更新 label', () => {
+    const tasks: AgentTask[] = []
+    const live = new LiveAgentAdapter({
+      onTask: (t) => {
+        if (t) tasks.push(t)
+      },
+    })
+    live.startFromUserMessage('排队')
+    const beforeSteps = tasks.at(-1)!.steps.length
+    // 对齐后端 enqueue / worker 起步事件：仅 phase + progress + current_label
+    live.applyProgress({
+      phase: 'queued',
+      progress: 5,
+      current_label: '任务排队中…',
+    } as any)
+    const t = tasks.at(-1)!
+    expect(t.currentLabel).toBe('任务排队中…')
+    expect(t.status).toBe('queued')
+    expect(t.progress).toBe(5)
+    expect(t.steps).toHaveLength(beforeSteps)
+    live.applyProgress({
+      phase: 'running',
+      progress: 15,
+      current_label: '开始处理…',
+    } as any)
+    expect(tasks.at(-1)!.currentLabel).toBe('开始处理…')
+    expect(tasks.at(-1)!.status).toBe('running')
+  })
+
   it('新轮次 start 后低 seq 的 applyProgress 仍会更新', () => {
     const tasks: AgentTask[] = []
     const live = new LiveAgentAdapter({

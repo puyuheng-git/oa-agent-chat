@@ -105,7 +105,9 @@
     document.getElementsByTagName('head')[0].appendChild(style)
 
     var button = el('button', { id: 'oa-agent-bubble-button', type: 'button', title: title, 'aria-label': title })
-    button.appendChild(el('img', { src: avatarUrl, alt: '', width: '52', height: '52' }))
+    button.appendChild(
+      el('img', { src: avatarUrl, alt: '', width: String(BTN_SIZE), height: String(BTN_SIZE), draggable: 'false' })
+    )
     var win = el('div', { id: 'oa-agent-bubble-window', role: 'dialog', 'aria-label': title })
     var head = el('div', { 'class': 'oa-agent-head' })
     var actions = el('span', {})
@@ -276,6 +278,18 @@
     var dragState = null
     var suppressClick = false
     var lastTouchAt = 0
+    var captureLayer = null
+    var supportsPointer = typeof window.PointerEvent !== 'undefined' && !!button.setPointerCapture
+    var raf =
+      window.requestAnimationFrame ||
+      function (cb) {
+        return window.setTimeout(cb, 16)
+      }
+    var caf =
+      window.cancelAnimationFrame ||
+      function (id) {
+        window.clearTimeout(id)
+      }
 
     function pointFromEvent(e) {
       if (e.touches && e.touches.length) {
@@ -287,46 +301,126 @@
       return { x: e.clientX, y: e.clientY }
     }
 
+    /** 拖动时盖一层透明罩，避免滑过 iframe/其它控件丢 mouseup 导致粘鼠标 */
+    function showCaptureLayer() {
+      if (captureLayer || supportsPointer) return
+      captureLayer = el('div', { id: 'oa-agent-drag-capture' })
+      captureLayer.style.cssText =
+        'position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;' +
+        'cursor:grabbing;background:transparent;touch-action:none;'
+      document.body.appendChild(captureLayer)
+      on(captureLayer, 'mousemove', onDragMove, false)
+      on(captureLayer, 'mouseup', onDragEnd, false)
+      on(captureLayer, 'touchmove', onDragMove, { passive: false })
+      on(captureLayer, 'touchend', onDragEnd, false)
+      on(captureLayer, 'touchcancel', onDragEnd, false)
+    }
+
+    function hideCaptureLayer() {
+      if (!captureLayer) return
+      off(captureLayer, 'mousemove', onDragMove)
+      off(captureLayer, 'mouseup', onDragEnd)
+      off(captureLayer, 'touchmove', onDragMove)
+      off(captureLayer, 'touchend', onDragEnd)
+      off(captureLayer, 'touchcancel', onDragEnd)
+      try {
+        if (captureLayer.parentNode) captureLayer.parentNode.removeChild(captureLayer)
+      } catch (err) { /* ignore */ }
+      captureLayer = null
+    }
+
+    function flushDragPosition() {
+      if (!dragState) return
+      dragState.raf = 0
+      applyBubblePosition(dragState.pendingLeft, dragState.pendingTop)
+    }
+
     function onDragMove(e) {
       if (!dragState) return
+      if (
+        supportsPointer &&
+        dragState.pointerId != null &&
+        e.pointerId != null &&
+        e.pointerId !== dragState.pointerId
+      ) {
+        return
+      }
       var pt = pointFromEvent(e)
+      if (pt.x == null || pt.y == null) return
       var dx = pt.x - dragState.startX
       var dy = pt.y - dragState.startY
       if (!dragState.moved && (dx * dx + dy * dy) >= DRAG_THRESHOLD * DRAG_THRESHOLD) {
         dragState.moved = true
         button.className = 'oa-agent-dragging'
       }
-      if (dragState.moved) {
-        if (e.cancelable && e.preventDefault) e.preventDefault()
-        applyBubblePosition(dragState.originLeft + dx, dragState.originTop + dy)
-      }
+      if (!dragState.moved) return
+      if (e.cancelable && e.preventDefault) e.preventDefault()
+      if (e.stopPropagation) e.stopPropagation()
+      dragState.pendingLeft = dragState.originLeft + dx
+      dragState.pendingTop = dragState.originTop + dy
+      if (!dragState.raf) dragState.raf = raf(flushDragPosition)
     }
 
-    function onDragEnd(e) {
-      if (!dragState) return
-      if (dragState.moved) {
-        suppressClick = true
-        var rect = button.getBoundingClientRect()
-        savePosition(applyBubblePosition(rect.left, rect.top))
-        if (e && e.cancelable && e.preventDefault) e.preventDefault()
-      }
-      button.className = ''
-      dragState = null
+    function detachDragListeners() {
       off(document, 'mousemove', onDragMove)
       off(document, 'mouseup', onDragEnd)
       off(document, 'touchmove', onDragMove)
       off(document, 'touchend', onDragEnd)
       off(document, 'touchcancel', onDragEnd)
+      off(button, 'pointermove', onDragMove)
+      off(button, 'pointerup', onDragEnd)
+      off(button, 'pointercancel', onDragEnd)
+      off(button, 'lostpointercapture', onDragEnd)
+      off(window, 'blur', onDragEnd)
+      hideCaptureLayer()
+    }
+
+    function onDragEnd(e) {
+      if (!dragState) return
+      var state = dragState
+      if (
+        supportsPointer &&
+        state.pointerId != null &&
+        e &&
+        e.pointerId != null &&
+        e.pointerId !== state.pointerId &&
+        e.type !== 'blur' &&
+        e.type !== 'lostpointercapture'
+      ) {
+        return
+      }
+      if (state.raf) {
+        caf(state.raf)
+        state.raf = 0
+      }
+      if (state.moved) {
+        suppressClick = true
+        flushDragPosition()
+        var rect = button.getBoundingClientRect()
+        savePosition(applyBubblePosition(rect.left, rect.top))
+        if (e && e.cancelable && e.preventDefault) e.preventDefault()
+      }
+      if (supportsPointer && state.pointerId != null && button.releasePointerCapture) {
+        try {
+          button.releasePointerCapture(state.pointerId)
+        } catch (err) { /* 已释放忽略 */ }
+      }
+      button.className = ''
+      dragState = null
+      detachDragListeners()
     }
 
     function onDragStart(e) {
-      if (e.type === 'touchstart') lastTouchAt = new Date().getTime()
-      // 触摸后的幽灵 mousedown 忽略；仅响应主键
-      if (e.type === 'mousedown') {
+      var type = e.type || ''
+      if (type === 'touchstart' || type === 'pointerdown' && e.pointerType === 'touch') {
+        lastTouchAt = new Date().getTime()
+      }
+      // 触摸后的幽灵 mouse/pointer 忽略；仅响应主键
+      if (type === 'mousedown' || (type === 'pointerdown' && e.pointerType === 'mouse')) {
         if (new Date().getTime() - lastTouchAt < 500) return
         if (e.button != null && e.button !== 0) return
       }
-      if (dragState) return
+      if (dragState) onDragEnd()
       var rect = button.getBoundingClientRect()
       var pt = pointFromEvent(e)
       dragState = {
@@ -334,13 +428,30 @@
         startY: pt.y,
         originLeft: rect.left,
         originTop: rect.top,
-        moved: false
+        pendingLeft: rect.left,
+        pendingTop: rect.top,
+        moved: false,
+        raf: 0,
+        pointerId: e.pointerId != null ? e.pointerId : null
       }
-      on(document, 'mousemove', onDragMove, false)
-      on(document, 'mouseup', onDragEnd, false)
-      on(document, 'touchmove', onDragMove, { passive: false })
-      on(document, 'touchend', onDragEnd, false)
-      on(document, 'touchcancel', onDragEnd, false)
+      if (supportsPointer && e.pointerId != null) {
+        try {
+          button.setPointerCapture(e.pointerId)
+        } catch (err) { /* ignore */ }
+        on(button, 'pointermove', onDragMove, false)
+        on(button, 'pointerup', onDragEnd, false)
+        on(button, 'pointercancel', onDragEnd, false)
+        on(button, 'lostpointercapture', onDragEnd, false)
+      } else {
+        on(document, 'mousemove', onDragMove, false)
+        on(document, 'mouseup', onDragEnd, false)
+        on(document, 'touchmove', onDragMove, { passive: false })
+        on(document, 'touchend', onDragEnd, false)
+        on(document, 'touchcancel', onDragEnd, false)
+        // 按下即罩住页面，避免尚未越过阈值就滑进 iframe 丢事件
+        showCaptureLayer()
+      }
+      on(window, 'blur', onDragEnd, false)
     }
 
     button.onclick = function (e) {
@@ -353,9 +464,13 @@
       else open()
     }
 
-    on(button, 'mousedown', onDragStart, false)
-    on(button, 'touchstart', onDragStart, { passive: true })
-    if (!button.addEventListener) button.onmousedown = onDragStart
+    if (supportsPointer) {
+      on(button, 'pointerdown', onDragStart, false)
+    } else {
+      on(button, 'mousedown', onDragStart, false)
+      on(button, 'touchstart', onDragStart, { passive: false })
+      if (!button.addEventListener) button.onmousedown = onDragStart
+    }
 
     on(window, 'resize', function () {
       var rect = button.getBoundingClientRect()
