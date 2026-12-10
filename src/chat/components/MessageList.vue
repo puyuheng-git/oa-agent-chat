@@ -33,12 +33,15 @@ async function scrollToBottom(smooth = true) {
 watch(
   () => {
     const last = props.messages[props.messages.length - 1]
+    const subagent = last?.subagentThinking
+    const subagentKey = subagent?.map((b) => `${b.active ? 1 : 0}:${b.content}`).join('\n') ?? ''
     return [
       props.messages.length,
       last?.id,
       last?.text,
       last?.thinking,
       last?.thinkingActive,
+      subagentKey,
       props.sending,
     ] as const
   },
@@ -47,8 +50,8 @@ watch(
     const streamed =
       !!prev &&
       next[1] === prev[1] &&
-      (next[2] !== prev[2] || next[3] !== prev[3] || next[4] !== prev[4])
-    void scrollToBottom(appended || streamed || next[5])
+      (next[2] !== prev[2] || next[3] !== prev[3] || next[4] !== prev[4] || next[5] !== prev[5])
+    void scrollToBottom(appended || streamed || next[6])
   },
 )
 

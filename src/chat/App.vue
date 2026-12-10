@@ -17,6 +17,7 @@ import {
   openSession,
   patchThread,
   assistantDisplayFields,
+  subagentThinkingText,
   pollSettings,
   refreshDelayMs,
   refreshSession,
@@ -574,6 +575,7 @@ function pollRun(msg: ChatMessage, startedAt = Date.now()) {
       if (r.done && r.reply) {
         msg.reply = r.reply
         Object.assign(msg, assistantDisplayFields(r.reply.content), { thinkingActive: false })
+        settleSubagentThinking(msg)
         const progressRunId = r.run_id || msg.runId!
         void syncLiveRunProgress(progressRunId, r.run_status || 'completed')
         rememberExport(r.reply)
@@ -595,6 +597,13 @@ function patchMessages(mutator: (list: ChatMessage[]) => void) {
   const list = [...messages.value]
   mutator(list)
   messages.value = list
+}
+
+/** 主回复正文开始或本轮结束时，子 Agent 思考块退出进行中。 */
+function settleSubagentThinking(m: ChatMessage) {
+  const blocks = m.subagentThinking
+  if (!blocks) return
+  for (const block of blocks) block.active = false
 }
 
 function isUploadCancel(signal: AbortSignal, error?: unknown): boolean {
@@ -710,6 +719,7 @@ async function send(text?: string) {
     liveAdapter.startFromUserMessage(message || (atts[0]?.name ?? '附件'))
 
     let streamRaw = ''
+    const subagentRaw = new Map<string, string>()
     try {
       const r = await sendMessageStream(
         wireMessage,
@@ -719,7 +729,32 @@ async function send(text?: string) {
             const display = assistantDisplayFields(streamRaw)
             patchMessages((list) => {
               const m = list.find((x) => x.id === liveId)
-              if (m) Object.assign(m, display)
+              if (!m) return
+              Object.assign(m, display)
+              // 主回复出现正文后，子 Agent 思考不再标为进行中
+              if (display.text) settleSubagentThinking(m)
+            })
+          },
+          onSubagentDelta: (d) => {
+            const raw = (subagentRaw.get(d.subagent_id) ?? '') + d.text
+            subagentRaw.set(d.subagent_id, raw)
+            const content = subagentThinkingText(raw)
+            patchMessages((list) => {
+              const m = list.find((x) => x.id === liveId)
+              if (!m) return
+              const blocks = [...(m.subagentThinking ?? [])]
+              const idx = blocks.findIndex((b) => b.id === d.subagent_id)
+              const block = {
+                id: d.subagent_id,
+                type: d.type,
+                label: d.label,
+                content,
+                // 主回复已有正文时保持结束态，避免后续增量把「思考中」又点亮
+                active: !m.text,
+              }
+              if (idx >= 0) blocks[idx] = block
+              else blocks.push(block)
+              m.subagentThinking = blocks
             })
           },
           onProgress: (p) => liveAdapter.applyProgress(p),
@@ -740,6 +775,7 @@ async function send(text?: string) {
           runId: r.run_id,
           streaming: false,
         })
+        settleSubagentThinking(m)
       })
       await syncLiveRunProgress(r.run_id, r.run_status)
       rememberExport(r.reply)
@@ -755,6 +791,7 @@ async function send(text?: string) {
           if (m) {
             m.streaming = false
             m.thinkingActive = false
+            settleSubagentThinking(m)
             if (!m.text && !m.thinking) m.text = '已停止生成'
             m.reply = { type: 'text', content: m.text, data: null }
           }
@@ -776,6 +813,7 @@ async function send(text?: string) {
             streaming: false,
             thinkingActive: false,
           })
+          settleSubagentThinking(m)
         }
       })
       liveAdapter.syncFromRun('failed')
@@ -999,6 +1037,7 @@ function onConfirmResolved(msg: ChatMessage, reply: Reply) {
       thinkingActive: false,
       reply,
     })
+    settleSubagentThinking(m)
   })
   const runId = msg.runId || lastRunId.value
   if (runId) void syncLiveRunProgress(runId, 'completed')

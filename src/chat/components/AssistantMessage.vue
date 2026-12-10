@@ -34,10 +34,13 @@ const showThinking = computed(
     !!props.message.thinkingActive ||
     !!(props.message.thinking && props.message.thinking.length > 0),
 )
-/** 思考进行中且尚无正文时只展示思考块，避免空气泡抢视觉。 */
+const subagentActive = computed(() =>
+  (props.message.subagentThinking ?? []).some((b) => b.active),
+)
+/** 主思考或子 Agent 思考进行中、且尚无正文时不展示回答区，避免只剩裸光标。 */
 const showAnswer = computed(() => {
   const t = props.message.text || ''
-  if (props.message.thinkingActive && !t) return false
+  if (!t && (props.message.thinkingActive || subagentActive.value)) return false
   return true
 })
 
@@ -140,6 +143,14 @@ async function onAnswerClick(e: MouseEvent) {
     </div>
     <div class="body">
       <div :class="['content', { error: isError, waiting: isWaiting }]">
+        <ThinkingBlock
+          v-for="b in message.subagentThinking || []"
+          :key="b.id"
+          :title="`子 Agent · ${b.label || b.type}`"
+          :content="b.content"
+          :active="b.active"
+          :streaming="!!message.streaming"
+        />
         <ThinkingBlock
           v-if="showThinking"
           :content="message.thinking || ''"

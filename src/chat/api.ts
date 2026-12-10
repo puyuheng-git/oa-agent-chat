@@ -668,9 +668,18 @@ export async function uploadAttachments(files: File[], signal?: AbortSignal): Pr
   }
 }
 
+/** 子 Agent 思考增量（SSE `subagent_delta`）。text 可能含 `<think>` 标签。 */
+export type SubagentDelta = {
+  subagent_id: string
+  type: string
+  label: string
+  text: string
+}
+
 export type StreamHandlers = {
   onDelta: (piece: string) => void
   onProgress?: (p: RunProgress) => void
+  onSubagentDelta?: (d: SubagentDelta) => void
 }
 
 /** 流式发送：onDelta 收到回复正文的新增片段；可选 onProgress 收进度。返回与 sendMessage 相同的完整结果。可通过 signal 中止读取。 */
@@ -682,6 +691,7 @@ export async function sendMessageStream(
 ): Promise<MessageResult> {
   const onDelta = typeof onDeltaOrHandlers === 'function' ? onDeltaOrHandlers : onDeltaOrHandlers.onDelta
   const onProgress = typeof onDeltaOrHandlers === 'function' ? undefined : onDeltaOrHandlers.onProgress
+  const onSubagentDelta = typeof onDeltaOrHandlers === 'function' ? undefined : onDeltaOrHandlers.onSubagentDelta
   try {
     const resp = await fetch(apiUrl('/v1/chat/messages/stream'), {
       method: 'POST',
@@ -708,6 +718,8 @@ export async function sendMessageStream(
       for (const e of events) {
         if (e.event === 'progress') onProgress?.(e.data as RunProgress)
         else if (e.event === 'delta' && typeof e.data?.text === 'string') onDelta(e.data.text)
+        else if (e.event === 'subagent_delta' && e.data && typeof e.data.text === 'string')
+          onSubagentDelta?.(e.data as SubagentDelta)
         else if (e.event === 'done') box.result = e.data as MessageResult
         else if (e.event === 'error') throw new ApiError(500, e.data?.code ?? 'STREAM_ERROR', e.data?.message ?? '处理失败')
       }
@@ -896,6 +908,16 @@ export function splitModelContent(raw: string): SplitModelContent {
     hasThinking: true,
     thinkingActive: rest.thinkingActive,
   }
+}
+
+/**
+ * 子 Agent 思考累计原文的展示正文。
+ * 与主对话同一套拆分：有 `<think>` 取思考段，无标签则保留正文，标签本身不展示。
+ */
+export function subagentThinkingText(raw: string): string {
+  const parts = splitModelContent(raw)
+  const chunks = [parts.thinking, parts.answer].map((s) => s.trim()).filter(Boolean)
+  return chunks.join('\n\n')
 }
 
 /** 将模型原文落到消息展示字段（回答 + 可选思考）。 */
