@@ -294,9 +294,20 @@ async function downloadBlob(path: string, filename: string, fallbackName: string
   URL.revokeObjectURL(url)
 }
 
-/** 用当前会话下载一次性导出文件。不能 window.open，否则带不上 Bearer。 */
+/** 用当前会话下载导出文件。不能 window.open，否则带不上 Bearer（预览仍建议走 fetchExportFileBlob）。 */
 export async function downloadExportFile(exportTicket: string, filename: string): Promise<void> {
   await downloadBlob(`/v1/chat/exports/${encodeURIComponent(exportTicket)}`, filename, '导出.xlsx')
+}
+
+/** 读取导出文件为 Blob（预览用；带 Bearer，不依赖匿名导出是否已部署）。 */
+export async function fetchExportFileBlob(exportTicket: string): Promise<Blob> {
+  const resp = await fetch(apiUrl(`/v1/chat/exports/${encodeURIComponent(exportTicket)}`), {
+    headers: auth(),
+  })
+  if (!resp.ok) {
+    throw new ApiError(resp.status, 'DOWNLOAD_FAILED', '文件不存在或已过期')
+  }
+  return resp.blob()
 }
 
 /** 下载本人已发送的上传附件。 */
@@ -323,6 +334,17 @@ export function isImageAttachment(a: { name?: string; mime?: string }): boolean 
 /** 文档中心下载（上传或导出，非一次性）。 */
 export async function downloadDocumentFile(fileId: string, filename: string): Promise<void> {
   await downloadBlob(`/v1/chat/documents/${encodeURIComponent(fileId)}/download`, filename, '文件')
+}
+
+/** 文档中心文件 Blob（用于预览，与 downloadDocumentFile 同路径）。 */
+export async function fetchDocumentFileBlob(fileId: string): Promise<Blob> {
+  const resp = await fetch(apiUrl(`/v1/chat/documents/${encodeURIComponent(fileId)}/download`), {
+    headers: auth(),
+  })
+  if (!resp.ok) {
+    throw new ApiError(resp.status, 'DOWNLOAD_FAILED', '文件不存在或已过期')
+  }
+  return resp.blob()
 }
 
 export interface ChatDocumentItem {

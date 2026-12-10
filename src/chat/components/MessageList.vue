@@ -5,6 +5,7 @@ import UserMessage from './UserMessage.vue'
 import AssistantMessage from './AssistantMessage.vue'
 import WelcomeScreen from './WelcomeScreen.vue'
 import type { Reply } from '../api'
+import type { PreviewFile } from '../preview-file'
 import type { ChatMessage } from '../types'
 
 const props = defineProps<{
@@ -21,6 +22,7 @@ const emit = defineEmits<{
   example: [text: string]
   regenerate: [msg: ChatMessage]
   confirmResolved: [msg: ChatMessage, reply: Reply]
+  'preview-file': [f: PreviewFile]
 }>()
 
 const listEl = ref<HTMLElement | null>(null)
@@ -77,12 +79,17 @@ defineExpose({ scrollToBottom })
 
       <template v-else>
         <template v-for="m in messages" :key="m.id">
-          <UserMessage v-if="m.role === 'user'" :message="m" />
+          <UserMessage
+            v-if="m.role === 'user'"
+            :message="m"
+            @preview-file="emit('preview-file', $event)"
+          />
           <AssistantMessage
             v-else
             :message="m"
             @regenerate="emit('regenerate', m)"
             @confirm-resolved="emit('confirmResolved', m, $event)"
+            @preview-file="emit('preview-file', $event)"
           />
         </template>
 

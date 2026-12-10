@@ -2,11 +2,16 @@
 import { Document, Download, View } from '@element-plus/icons-vue'
 import type { ArtifactFile } from '../types'
 
-defineProps<{ file: ArtifactFile }>()
+const props = defineProps<{ file: ArtifactFile }>()
 const emit = defineEmits<{
   preview: [file: ArtifactFile]
   download: [file: ArtifactFile]
 }>()
+
+function onDblClick() {
+  if (!props.file.previewable) return
+  emit('preview', props.file)
+}
 
 const kindLabel: Record<string, string> = {
   pdf: 'PDF',
@@ -20,7 +25,7 @@ const kindLabel: Record<string, string> = {
 </script>
 
 <template>
-  <div class="card">
+  <div class="card" @dblclick="onDblClick">
     <div class="icon"><el-icon :size="20"><Document /></el-icon></div>
     <div class="meta">
       <div class="name" :title="file.name">{{ file.name }}</div>
@@ -30,10 +35,22 @@ const kindLabel: Record<string, string> = {
       </div>
     </div>
     <div class="acts">
-      <button type="button" title="预览" :disabled="!file.previewable" @click="emit('preview', file)">
+      <button
+        type="button"
+        title="预览"
+        :disabled="!file.previewable"
+        @click.stop="emit('preview', file)"
+        @dblclick.stop
+      >
         <el-icon><View /></el-icon>
       </button>
-      <button type="button" title="下载" :disabled="file.status !== 'ready'" @click="emit('download', file)">
+      <button
+        type="button"
+        title="下载"
+        :disabled="file.status !== 'ready'"
+        @click.stop="emit('download', file)"
+        @dblclick.stop
+      >
         <el-icon><Download /></el-icon>
       </button>
     </div>

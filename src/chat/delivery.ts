@@ -1,4 +1,5 @@
 import { primaryReplyBlock, replyDataBlocks, type Reply } from './api'
+import { inferPreviewKind } from './preview-file'
 import type { AgentTask, ArtifactFile, DeliverySummary } from './types'
 
 /** 回答内文件名下载锚点前缀；点击时拦截并走鉴权下载。 */
@@ -30,17 +31,7 @@ export function exportArtifact(reply: Reply | undefined): ArtifactFile | null {
   const size = file.size_bytes
   const name = file.filename || '导出.xlsx'
   const lower = name.toLowerCase()
-  const kind = lower.endsWith('.xlsx')
-    ? 'xlsx'
-    : lower.endsWith('.csv')
-      ? 'csv'
-      : lower.endsWith('.zip')
-        ? 'generic'
-        : lower.endsWith('.html') || lower.endsWith('.htm')
-          ? 'generic'
-          : lower.endsWith('.pdf')
-            ? 'pdf'
-            : 'generic'
+  const kind = inferPreviewKind(name)
   const formatLabel = lower.includes('.') ? lower.split('.').pop()!.toUpperCase() : 'FILE'
   return {
     id: file.ticket,
@@ -48,9 +39,8 @@ export function exportArtifact(reply: Reply | undefined): ArtifactFile | null {
     kind,
     sizeLabel: typeof size === 'number' && size > 0 ? `${Math.max(1, Math.round(size / 1024))} KB` : formatLabel,
     status: 'ready',
-    previewable: false,
+    previewable: true,
     exportTicket: file.ticket,
-    previewNote: '点下载保存到本机。',
   }
 }
 

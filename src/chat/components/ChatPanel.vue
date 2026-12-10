@@ -5,6 +5,7 @@ import MessageList from './MessageList.vue'
 import Composer from './Composer.vue'
 import { TYPE_HINT, appendPending } from './files-from-clipboard'
 import type { Reply } from '../api'
+import type { PreviewFile } from '../preview-file'
 import type { ChatMessage, PendingAttachment } from '../types'
 
 const props = defineProps<{
@@ -34,6 +35,7 @@ const emit = defineEmits<{
   regenerate: [msg: ChatMessage]
   confirmResolved: [msg: ChatMessage, reply: Reply]
   'toggle-page-attach': []
+  'preview-file': [f: PreviewFile]
 }>()
 
 const dragDepth = ref(0)
@@ -87,6 +89,7 @@ function onDrop(e: DragEvent) {
       @example="emit('example', $event)"
       @regenerate="emit('regenerate', $event)"
       @confirm-resolved="(msg, reply) => emit('confirmResolved', msg, reply)"
+      @preview-file="emit('preview-file', $event)"
     />
     <Composer
       :model-value="input"

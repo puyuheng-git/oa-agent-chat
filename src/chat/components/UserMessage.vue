@@ -4,11 +4,15 @@ import { Document } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { downloadOwnedFile, fetchOwnedFileBlob, isImageAttachment } from '../api'
 import { errorMessage } from '../../shared/http'
+import { previewFromAttachment, type PreviewFile } from '../preview-file'
 import type { ChatMessage, PendingAttachment } from '../types'
 
 const props = defineProps<{ message: ChatMessage }>()
+const emit = defineEmits<{ 'preview-file': [f: PreviewFile] }>()
 
 const previewUrls = ref<Record<string, string>>({})
+
+let downloadClickTimer: ReturnType<typeof setTimeout> | null = null
 
 function sizeLabel(n: number) {
   if (!n) return ''
@@ -53,6 +57,30 @@ async function onDownload(a: PendingAttachment) {
   }
 }
 
+function onPreviewAttachment(a: PendingAttachment) {
+  if (!a.id) return
+  emit('preview-file', previewFromAttachment(a))
+}
+
+function onAttachmentClick(a: PendingAttachment) {
+  if (!a.id) return
+  if (downloadClickTimer) clearTimeout(downloadClickTimer)
+  const attachment = a
+  downloadClickTimer = setTimeout(() => {
+    downloadClickTimer = null
+    void onDownload(attachment)
+  }, 250)
+}
+
+function onAttachmentDblClick(a: PendingAttachment) {
+  if (!a.id) return
+  if (downloadClickTimer) {
+    clearTimeout(downloadClickTimer)
+    downloadClickTimer = null
+  }
+  onPreviewAttachment(a)
+}
+
 watch(
   () => props.message.attachments?.map((a) => a.id).join(',') ?? '',
   () => {
@@ -65,6 +93,10 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  if (downloadClickTimer) {
+    clearTimeout(downloadClickTimer)
+    downloadClickTimer = null
+  }
   revokeAll()
 })
 </script>
@@ -78,7 +110,8 @@ onBeforeUnmount(() => {
           type="button"
           class="img-card"
           :title="`下载 ${a.name}`"
-          @click="onDownload(a)"
+          @click="onAttachmentClick(a)"
+          @dblclick.prevent="onAttachmentDblClick(a)"
         >
           <img :src="previewUrls[a.id]" :alt="a.name" class="shot" />
         </button>
@@ -87,7 +120,8 @@ onBeforeUnmount(() => {
           type="button"
           class="att-card"
           :title="`下载 ${a.name}`"
-          @click="onDownload(a)"
+          @click="onAttachmentClick(a)"
+          @dblclick.prevent="onAttachmentDblClick(a)"
         >
           <el-icon class="ico"><Document /></el-icon>
           <span class="meta">
@@ -110,11 +144,20 @@ onBeforeUnmount(() => {
             type="button"
             class="img-inline"
             :title="a.name"
-            @click="onDownload(a)"
+            @click="onAttachmentClick(a)"
+            @dblclick.prevent="onAttachmentDblClick(a)"
           >
             <img :src="previewUrls[a.id]" :alt="a.name" />
           </button>
-          <button v-else type="button" class="att-link" @click="onDownload(a)">{{ a.name }}</button>
+          <button
+            v-else
+            type="button"
+            class="att-link"
+            @click="onAttachmentClick(a)"
+            @dblclick.prevent="onAttachmentDblClick(a)"
+          >
+            {{ a.name }}
+          </button>
         </template>
       </div>
     </div>

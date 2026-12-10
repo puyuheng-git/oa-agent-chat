@@ -98,6 +98,31 @@ describe('delivery', () => {
     expect(d?.artifacts?.[0]?.exportTicket).toBe('ticket-1')
     expect(d?.artifacts?.[0]?.kind).toBe('xlsx')
     expect(d?.artifacts?.[0]?.name).toBe('导出.xlsx')
+    expect(d?.artifacts?.[0]?.previewable).toBe(true)
+  })
+
+  it('导出产物按扩展名推断 kind 且可预览', () => {
+    const cases = [
+      { filename: '说明.docx', kind: 'docx' },
+      { filename: 'readme.md', kind: 'markdown' },
+      { filename: 'notes.txt', kind: 'markdown' },
+      { filename: '报告.pdf', kind: 'pdf' },
+    ] as const
+    for (const { filename, kind } of cases) {
+      const d = deliveryFromReply({
+        type: 'markdown',
+        content: 'ok',
+        data: {
+          kind: 'file',
+          tool: 'builtin.export',
+          title: filename,
+          filename,
+          ticket: `t-${filename}`,
+        },
+      })
+      expect(d?.artifacts?.[0]?.kind).toBe(kind)
+      expect(d?.artifacts?.[0]?.previewable).toBe(true)
+    }
   })
 
   it('回答中的加粗文件名改成可下载链接', () => {

@@ -1,7 +1,25 @@
 <script setup lang="ts">
-import DocumentColumn from './DocumentColumn.vue'
+import { ref, watch } from 'vue'
+import DocumentList from './DocumentList.vue'
+import FilePreviewPanel from './FilePreviewPanel.vue'
+import { previewFromDocument, type PreviewFile } from '../preview-file'
+import type { ChatDocumentItem } from '../api'
 
-defineProps<{ active: boolean }>()
+const props = defineProps<{ active: boolean }>()
+const previewFile = ref<PreviewFile | null>(null)
+
+watch(
+  () => props.active,
+  (v) => {
+    if (!v) previewFile.value = null
+  },
+)
+
+function onSelect(row: ChatDocumentItem) {
+  const p = previewFromDocument(row)
+  p.downloadVia = row.origin === 'export' && row.ticket ? 'export' : 'document'
+  previewFile.value = p
+}
 </script>
 
 <template>
@@ -9,12 +27,20 @@ defineProps<{ active: boolean }>()
     <header class="head">
       <div>
         <h2>文档中心</h2>
-        <p>左侧为导出文件，右侧为上传附件；可按文件名与时间筛选</p>
+        <p>左侧浏览全部导出与上传文件，右侧在线预览；可按文件名与时间筛选</p>
       </div>
     </header>
-    <div class="cols">
-      <DocumentColumn :active="active" origin="export" title="导出的" />
-      <DocumentColumn :active="active" origin="upload" title="我上传的" />
+    <div class="body">
+      <DocumentList
+        :active="active"
+        :selected-id="previewFile?.id ?? null"
+        @select="onSelect"
+      />
+      <FilePreviewPanel
+        class="preview-wrap"
+        :file="previewFile"
+        empty-hint="单击左侧文件以预览"
+      />
     </div>
   </section>
 </template>
@@ -48,21 +74,33 @@ defineProps<{ active: boolean }>()
   font-size: 13px;
   color: var(--ds-muted);
 }
-.cols {
+.body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.1fr);
   gap: 16px;
   padding: 16px 24px 24px;
 }
+.preview-wrap {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  border: 1px solid var(--ds-line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fff;
+}
 @media (max-width: 900px) {
-  .cols {
+  .body {
     grid-template-columns: 1fr;
     overflow-y: auto;
   }
-  .cols :deep(.col) {
+  .body :deep(.col) {
     min-height: 360px;
+  }
+  .preview-wrap {
+    min-height: 420px;
   }
 }
 </style>
