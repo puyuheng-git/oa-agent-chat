@@ -1,3 +1,5 @@
+import { attentionRank, type ThreadAttention } from './thread-attention'
+
 export type ThreadRunStatus = 'running' | 'waiting_confirm' | 'failed'
 
 export function statusRank(status: ThreadRunStatus | undefined): number {
@@ -10,14 +12,25 @@ export function statusRank(status: ThreadRunStatus | undefined): number {
   return 2
 }
 
+function combinedRank(
+  status: ThreadRunStatus | undefined,
+  attention: ThreadAttention | undefined,
+): number {
+  const byRun = statusRank(status)
+  if (byRun < 2) return byRun
+  const ar = attentionRank(attention)
+  return ar + 1
+}
+
 export function sortConversationsByRunStatus<T extends { id: string }>(
   items: T[],
   statusById: Record<string, ThreadRunStatus | undefined>,
+  attentionById: Record<string, ThreadAttention> = {},
 ): T[] {
   const decorated = items.map((item, index) => ({
     item,
     index,
-    rank: statusRank(statusById[item.id]),
+    rank: combinedRank(statusById[item.id], attentionById[item.id]),
   }))
   decorated.sort((a, b) => {
     if (a.rank !== b.rank) {

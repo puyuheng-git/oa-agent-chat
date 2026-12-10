@@ -65,6 +65,13 @@
     '#oa-agent-bubble-button.oa-agent-confirm-pending .oa-agent-confirm-dot{display:inline-block}' +
     '@keyframes oa-agent-confirm-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}' +
     '#oa-agent-bubble-button.oa-agent-confirm-pending{animation:oa-agent-confirm-pulse 1.6s ease-in-out infinite}' +
+    '#oa-agent-bubble-button.oa-agent-task-pending{box-shadow:0 4px 14px rgba(18,183,106,.4),0 0 0 2px rgba(18,183,106,.3)}' +
+    '#oa-agent-bubble-button.oa-agent-task-pending.oa-agent-task-has-failed{box-shadow:0 4px 14px rgba(240,68,56,.4),0 0 0 2px rgba(240,68,56,.3)}' +
+    '#oa-agent-bubble-button .oa-agent-task-dot{display:none;position:absolute;top:4px;left:4px;min-width:18px;height:18px;' +
+    'padding:0 5px;border-radius:999px;background:#12B76A;color:#fff;font:700 11px/18px system-ui,"Microsoft YaHei",sans-serif;' +
+    'text-align:center;box-shadow:0 0 0 2px #fff;box-sizing:border-box}' +
+    '#oa-agent-bubble-button.oa-agent-task-has-failed .oa-agent-task-dot{background:#F04438}' +
+    '#oa-agent-bubble-button.oa-agent-task-pending .oa-agent-task-dot{display:inline-block}' +
     '#oa-agent-bubble-window{position:fixed;left:50%;top:50%;right:auto;bottom:auto;' +
     '-webkit-transform:translate(-50%,-50%);transform:translate(-50%,-50%);' +
     'width:' + width + ';height:' + height + ';max-height:calc(100vh - 2rem);max-width:calc(100vw - 2rem);background:#fff;' +
@@ -117,6 +124,8 @@
     )
     var confirmDot = el('span', { 'class': 'oa-agent-confirm-dot', 'aria-hidden': 'true' }, '!')
     button.appendChild(confirmDot)
+    var taskDot = el('span', { 'class': 'oa-agent-task-dot', 'aria-hidden': 'true' }, '!')
+    button.appendChild(taskDot)
     var win = el('div', { id: 'oa-agent-bubble-window', role: 'dialog', 'aria-label': title })
     var head = el('div', { 'class': 'oa-agent-head' })
     var actions = el('span', {})
@@ -126,6 +135,8 @@
     var reloading = false
     var cooldownTimer = null
     var pendingConfirmCount = 0
+    var pendingTaskDone = 0
+    var pendingTaskFailed = 0
 
     function hasClass(node, name) {
       var cur = ' ' + (node.className || '') + ' '
@@ -143,19 +154,33 @@
       node.className = out.join(' ')
     }
 
-    /** 聊天窗关闭且有待确认时，悬浮钮显示提醒 */
-    function syncConfirmReminder() {
+    /** 聊天窗关闭时按双通道待办更新悬浮钮角标与 title */
+    function syncReminders() {
       var open = hasClass(win, 'oa-agent-open')
       if (pendingConfirmCount > 0 && !open) {
         addClass(button, 'oa-agent-confirm-pending')
         confirmDot.textContent = pendingConfirmCount > 9 ? '9+' : String(pendingConfirmCount)
-        button.title = title + '（有 ' + pendingConfirmCount + ' 项待确认）'
-        button.setAttribute('aria-label', button.title)
       } else {
         removeClass(button, 'oa-agent-confirm-pending')
-        button.title = title
-        button.setAttribute('aria-label', title)
       }
+      var taskTotal = pendingTaskDone + pendingTaskFailed
+      if (taskTotal > 0 && !open) {
+        addClass(button, 'oa-agent-task-pending')
+        if (pendingTaskFailed > 0) addClass(button, 'oa-agent-task-has-failed')
+        else removeClass(button, 'oa-agent-task-has-failed')
+        taskDot.textContent = taskTotal > 9 ? '9+' : String(taskTotal)
+      } else {
+        removeClass(button, 'oa-agent-task-pending')
+        removeClass(button, 'oa-agent-task-has-failed')
+      }
+      var bits = []
+      if (!open && pendingConfirmCount > 0) bits.push(pendingConfirmCount + ' 项待确认')
+      if (!open && taskTotal > 0) {
+        if (pendingTaskFailed > 0) bits.push(pendingTaskFailed + ' 项失败')
+        if (pendingTaskDone > 0) bits.push(pendingTaskDone + ' 项已完成')
+      }
+      button.title = bits.length ? title + '（' + bits.join('，') + '）' : title
+      button.setAttribute('aria-label', button.title)
     }
 
     head.appendChild(el('span', {}, title))
@@ -184,11 +209,14 @@
         win.appendChild(frame)
       }
       win.className = 'oa-agent-open'
-      syncConfirmReminder()
+      // 打开聊天窗时清零任务 pulse 计数，避免关窗后误复活角标；确认待办由 iframe 再推送
+      pendingTaskDone = 0
+      pendingTaskFailed = 0
+      syncReminders()
     }
     function hide() {
       win.className = ''
-      syncConfirmReminder()
+      syncReminders()
     }
 
     function relaunch() {
@@ -247,7 +275,19 @@
         var n = parseInt(data.count, 10)
         if (isNaN(n) || n < 0) n = data.pending ? 1 : 0
         pendingConfirmCount = n
-        syncConfirmReminder()
+        syncReminders()
+        return
+      }
+      if (data.type === 'oa-agent-chat:task-reminder') {
+        if (frame && ev.source && ev.source !== frame.contentWindow) return
+        var d = parseInt(data.doneCount, 10)
+        var f = parseInt(data.failedCount, 10)
+        if (isNaN(d) || d < 0) d = 0
+        if (isNaN(f) || f < 0) f = 0
+        if (!d && !f && data.pending) d = 1
+        pendingTaskDone = d
+        pendingTaskFailed = f
+        syncReminders()
         return
       }
       if (!frame || ev.source !== frame.contentWindow) return
@@ -458,7 +498,7 @@
         } catch (err) { /* 已释放忽略 */ }
       }
       removeClass(button, 'oa-agent-dragging')
-      syncConfirmReminder()
+      syncReminders()
       dragState = null
       detachDragListeners()
     }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { ThreadAttention } from './thread-attention'
 import {
   deriveThreadRunStatus,
   sortConversationsByRunStatus,
@@ -43,6 +44,25 @@ describe('sortConversationsByRunStatus', () => {
     }
     const sorted = sortConversationsByRunStatus(items, status)
     expect(sorted.map((x) => x.id)).toEqual(['c', 'e', 'b', 'd', 'a'])
+  })
+
+  it('attention_done after confirm/failed, before idle', () => {
+    const items = [{ id: 'idle' }, { id: 'done' }, { id: 'run' }, { id: 'confirm' }]
+    const status = {
+      run: 'running' as const,
+      confirm: 'waiting_confirm' as const,
+    }
+    const attention: Record<string, ThreadAttention> = { done: 'done' }
+    const sorted = sortConversationsByRunStatus(items, status, attention)
+    expect(sorted.map((x) => x.id)).toEqual(['run', 'confirm', 'done', 'idle'])
+  })
+
+  it('attention_failed ties with waiting_confirm group', () => {
+    const items = [{ id: 'idle' }, { id: 'af' }, { id: 'confirm' }]
+    const status = { confirm: 'waiting_confirm' as const }
+    const attention: Record<string, ThreadAttention> = { af: 'failed' }
+    const sorted = sortConversationsByRunStatus(items, status, attention)
+    expect(sorted.map((x) => x.id)).toEqual(['af', 'confirm', 'idle'])
   })
 })
 

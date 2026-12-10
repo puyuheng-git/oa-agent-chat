@@ -41,7 +41,13 @@ import DevLoginBar from './components/DevLoginBar.vue'
 import { LiveAgentAdapter, MockAgentAdapter, mapRunStatus } from './agent/adapter'
 import { exportArtifact } from './delivery'
 import { isOrchestratorDownError, isSessionExpiredError } from './bootstrap-errors'
-import { backToOa, notifyConfirmReminder, requestOaRelaunch } from './oa-relay'
+import {
+  clearThreadAttention,
+  countThreadAttentions,
+  markThreadAttention,
+  type ThreadAttention,
+} from './thread-attention'
+import { backToOa, notifyConfirmReminder, notifyTaskReminder, requestOaRelaunch } from './oa-relay'
 import { composeWireMessage, probePageAgent, requestPageSnapshot } from './page-attach'
 import { formatPageAttachLabel } from './page-attach-label'
 import { deriveThreadRunStatus, type ThreadRunStatus } from './thread-runs'
@@ -168,6 +174,39 @@ watch(
     notifyConfirmReminder(count)
   },
   { immediate: true, deep: true },
+)
+
+const attentionById = ref<Record<string, ThreadAttention>>({})
+
+function pushTaskReminder(extraDone = 0, extraFailed = 0) {
+  const c = countThreadAttentions(attentionById.value)
+  notifyTaskReminder(c.doneCount + extraDone, c.failedCount + extraFailed)
+}
+
+/** run 未终态（待确认 / pending）时不应写入侧栏 attention。 */
+function shouldMarkRunAttention(reply: { type?: string } | null | undefined): boolean {
+  if (!reply) return false
+  return reply.type !== 'confirmation_pending' && reply.type !== 'pending'
+}
+
+function noteRunFinished(ownerThread: string, ok: boolean) {
+  if (!ownerThread) return
+  const kind: ThreadAttention = ok ? 'done' : 'failed'
+  const before = attentionById.value
+  attentionById.value = markThreadAttention(before, ownerThread, kind, activeConversationId.value)
+  // 当前会话结束：侧栏不记未读，但仍 pulse 给关窗悬浮钮（map 不变，不走 watch）
+  if (ownerThread === activeConversationId.value) {
+    pushTaskReminder(ok ? 1 : 0, ok ? 0 : 1)
+  }
+  // 非当前会话：仅 watch(attentionById) 推送，避免与末尾再 pulse 重复计数
+}
+
+watch(
+  attentionById,
+  () => {
+    pushTaskReminder()
+  },
+  { deep: true },
 )
 
 const currentTask = ref<AgentTask | null>(null)
@@ -780,6 +819,9 @@ function pollRun(msg: ChatMessage, ownerThread: string, startedAt = Date.now()) 
         const progressRunId = r.run_id || msg.runId!
         void syncLiveRunProgress(progressRunId, r.run_status || 'completed', ownerThread)
         rememberExport(r.reply, ownerThread)
+        if (shouldMarkRunAttention(r.reply)) {
+          noteRunFinished(ownerThread, r.reply!.type !== 'error')
+        }
         setThreadSending(ownerThread, false)
         return
       }
@@ -1038,6 +1080,8 @@ async function send(text?: string) {
           handoffToPoll = true
           pollRun(last, ownerThread)
         }
+      } else if (shouldMarkRunAttention(r.reply)) {
+        noteRunFinished(ownerThread, r.reply.type !== 'error')
       }
       void loadThreads()
     } catch (e) {
@@ -1073,6 +1117,7 @@ async function send(text?: string) {
         }
       })
       if (activeConversationId.value === ownerThread) liveAdapter.syncFromRun('failed')
+      noteRunFinished(ownerThread, false)
     }
   } finally {
     if (abortByThread.get(ownerThread) === ctrl) abortByThread.delete(ownerThread)
@@ -1161,6 +1206,7 @@ async function newChat() {
 
 async function selectConversation(id: string) {
   if (id === activeConversationId.value) return
+  attentionById.value = clearThreadAttention(attentionById.value, id)
   const previousId = activeConversationId.value
   parkActiveThreadView()
   const gen = ++viewGen
@@ -1320,6 +1366,10 @@ function onConfirmResolved(msg: ChatMessage, reply: Reply) {
     })
     settleSubagentThinking(m)
   })
+  // 确认卡落终态才 mark；仍待确认 / pending 不关 run
+  if (shouldMarkRunAttention(reply)) {
+    noteRunFinished(ownerThread, reply.type !== 'error')
+  }
   const storedRun = lastRunIdByThread.get(ownerThread) || ''
   const runId = msg.runId || (activeConversationId.value === ownerThread ? lastRunId.value : storedRun)
   if (runId) void syncLiveRunProgress(runId, 'completed', ownerThread)
@@ -1431,6 +1481,7 @@ defineExpose({
       :conversations="conversations"
       :active-conversation-id="activeConversationId"
       :run-status-by-id="runStatusById"
+      :attention-by-id="attentionById"
       :threads-loading-more="threadsLoadingMore"
       :threads-has-more="threadsHasMore"
       :messages="messages"

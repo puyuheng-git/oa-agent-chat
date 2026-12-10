@@ -15,6 +15,7 @@ import type {
   PendingAttachment,
 } from '../types'
 import type { ThreadRunStatus } from '../thread-runs'
+import type { ThreadAttention } from '../thread-attention'
 
 defineProps<{
   embedded: boolean
@@ -26,6 +27,7 @@ defineProps<{
   conversations: LocalConversation[]
   activeConversationId: string
   runStatusById?: Record<string, ThreadRunStatus | undefined>
+  attentionById?: Record<string, ThreadAttention>
   threadsLoadingMore?: boolean
   threadsHasMore?: boolean
   messages: ChatMessage[]
@@ -78,6 +80,7 @@ const emit = defineEmits<{
       :conversations="conversations"
       :active-conversation-id="activeConversationId"
       :run-status-by-id="runStatusById"
+      :attention-by-id="attentionById"
       :threads-loading-more="threadsLoadingMore"
       :threads-has-more="threadsHasMore"
       @update:collapsed="emit('update:sidebarCollapsed', $event)"
