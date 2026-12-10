@@ -411,28 +411,48 @@ function rememberThreadMessages(id: string, items: Awaited<ReturnType<typeof get
   if (sendingThreadIds.value[id]) return
   const mapped = mapThreadMessages(items)
   const c = conversations.value.find((x) => x.id === id)
+  // 历史重载会丢掉本地 blob previewUrl；按 file_id 从旧消息回收，避免切会话后图片空白
+  if (c?.messages?.length) {
+    const prevPreview = new Map<string, string>()
+    for (const m of c.messages) {
+      for (const a of m.attachments || []) {
+        if (a.id && a.previewUrl) prevPreview.set(a.id, a.previewUrl)
+      }
+    }
+    if (prevPreview.size) {
+      for (const m of mapped) {
+        for (const a of m.attachments || []) {
+          if (a.id && !a.previewUrl && prevPreview.has(a.id)) {
+            a.previewUrl = prevPreview.get(a.id)
+          }
+        }
+      }
+    }
+  }
   if (c) {
     c.messages = mapped
     c.historyLoaded = true
   }
   if (activeConversationId.value !== id) return
-  lastRunId.value = pickLastRunIdFromMessages(mapped)
+  lastRunId.value = pickLastRunIdFromMessages(mapped) || lastRunId.value
+  if (lastRunId.value) lastRunIdByThread.set(id, lastRunId.value)
   const lastFile = [...mapped].reverse().find((m) => exportArtifact(m.reply))
   const file = lastFile ? exportArtifact(lastFile.reply) : null
-  if (!file) return
-  currentTask.value = {
-    id: file.id,
-    name: '导出文件',
-    status: 'completed',
-    progress: 100,
-    createdAt: Date.now(),
-    elapsedMs: 0,
-    steps: [],
-    tools: [],
-    artifacts: [file],
-    approvals: [],
-    todos: [],
-    mock: false,
+  if (file) {
+    currentTask.value = {
+      id: file.id,
+      name: '导出文件',
+      status: 'completed',
+      progress: 100,
+      createdAt: Date.now(),
+      elapsedMs: 0,
+      steps: [],
+      tools: [],
+      artifacts: [file],
+      approvals: [],
+      todos: [],
+      mock: false,
+    }
   }
 }
 
@@ -793,6 +813,15 @@ function unparkThreadView(id: string) {
   const saved = lastRunIdByThread.get(id) || ''
   const msgs = conversations.value.find((c) => c.id === id)?.messages ?? []
   lastRunId.value = saved || pickLastRunIdFromMessages(msgs)
+}
+
+/** 切回会话后按 lastRunId 回放任务检查器（完成/进行中均可）。 */
+function restoreTaskInspectorForThread(id: string) {
+  if (!id || activeConversationId.value !== id) return
+  const runId = lastRunId.value || lastRunIdByThread.get(id) || ''
+  if (!runId) return
+  const status = sendingThreadIds.value[id] ? 'running' : 'completed'
+  void syncLiveRunProgress(runId, status, id)
 }
 
 function pollRun(msg: ChatMessage, ownerThread: string, startedAt = Date.now()) {
@@ -1243,9 +1272,8 @@ async function selectConversation(id: string) {
   }
   await messagesP
   if (gen !== viewGen) return
-  if (sendingThreadIds.value[id] && lastRunId.value && activeConversationId.value === id) {
-    void syncLiveRunProgress(lastRunId.value, 'running', id)
-  }
+  // 切回后始终尝试恢复任务检查器（不仅限于仍在 sending 的会话）
+  restoreTaskInspectorForThread(id)
   // 离开空白新对话时自动删除，避免空会话堆积；进行中的不删
   void discardEmptyConversation(previousId)
 }

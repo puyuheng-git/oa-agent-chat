@@ -380,17 +380,36 @@ async function onDownload() {
 }
 .office :deep(.office-docx) {
   max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
-.office :deep(.office-docx p) {
+.office :deep(.office-docx p),
+.office :deep(.office-docx li),
+.office :deep(.office-docx h1),
+.office :deep(.office-docx h2),
+.office :deep(.office-docx h3),
+.office :deep(.office-docx h4) {
   margin: 0 0 0.75em;
+  max-width: 100%;
+}
+.office :deep(.office-docx img) {
+  display: block;
+  max-width: 100%;
+  height: auto;
 }
 .office :deep(.office-docx table) {
   border-collapse: collapse;
   margin: 8px 0;
+  width: 100%;
+  max-width: 100%;
+  table-layout: fixed;
 }
 .office :deep(.office-docx td),
 .office :deep(.office-docx th) {
   border: 1px solid var(--ds-line);
   padding: 4px 8px;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  vertical-align: top;
 }
 </style>

@@ -11,7 +11,7 @@ const props = defineProps<{ message: ChatMessage }>()
 const emit = defineEmits<{ 'preview-file': [f: PreviewFile] }>()
 
 const previewUrls = ref<Record<string, string>>({})
-
+let previewLoadSeq = 0
 let downloadClickTimer: ReturnType<typeof setTimeout> | null = null
 
 function sizeLabel(n: number) {
@@ -21,30 +21,39 @@ function sizeLabel(n: number) {
   return `${(n / 1024 / 1024).toFixed(1)} MB`
 }
 
-function revokeAll() {
-  for (const url of Object.values(previewUrls.value)) {
-    if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+function revokeOwned(urls: Record<string, string>, keep?: Set<string>) {
+  for (const [id, url] of Object.entries(urls)) {
+    if (keep?.has(id)) continue
+    // 仅回收本组件 createObjectURL；props 上的 previewUrl 可能仍被消息缓存复用
+    const fromProp = (props.message.attachments || []).find((a) => a.id === id)?.previewUrl
+    if (url.startsWith('blob:') && url !== fromProp) {
+      URL.revokeObjectURL(url)
+    }
   }
-  previewUrls.value = {}
 }
 
 async function loadPreviews() {
-  revokeAll()
+  const seq = ++previewLoadSeq
   const next: Record<string, string> = {}
+  const keep = new Set<string>()
   for (const a of props.message.attachments || []) {
     if (!isImageAttachment(a)) continue
     if (a.previewUrl) {
       next[a.id] = a.previewUrl
+      keep.add(a.id)
       continue
     }
     if (!a.id || a.id.startsWith('att_')) continue
     try {
       const blob = await fetchOwnedFileBlob(a.id)
+      if (seq !== previewLoadSeq) return
       next[a.id] = URL.createObjectURL(blob)
     } catch {
       // 预览失败仍可点下载
     }
   }
+  if (seq !== previewLoadSeq) return
+  revokeOwned(previewUrls.value, new Set(Object.keys(next)))
   previewUrls.value = next
 }
 
@@ -82,7 +91,10 @@ function onAttachmentDblClick(a: PendingAttachment) {
 }
 
 watch(
-  () => props.message.attachments?.map((a) => a.id).join(',') ?? '',
+  () =>
+    (props.message.attachments || [])
+      .map((a) => `${a.id}:${a.previewUrl || ''}:${a.mime || ''}:${a.name || ''}`)
+      .join('|'),
   () => {
     void loadPreviews()
   },
@@ -97,7 +109,9 @@ onBeforeUnmount(() => {
     clearTimeout(downloadClickTimer)
     downloadClickTimer = null
   }
-  revokeAll()
+  previewLoadSeq += 1
+  revokeOwned(previewUrls.value)
+  previewUrls.value = {}
 })
 </script>
 
