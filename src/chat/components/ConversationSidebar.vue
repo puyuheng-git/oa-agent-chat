@@ -17,6 +17,7 @@ import {
   Stamp,
   CircleClose,
   CircleCheck,
+  ChatDotRound,
 } from '@element-plus/icons-vue'
 import { formatRelativeTime, threadDisplayTitle } from '../api'
 import { sortConversationsByRunStatus, type ThreadRunStatus } from '../thread-runs'
@@ -185,51 +186,56 @@ function onConvListScroll(ev: Event) {
               />
             </template>
             <template v-else>
+              <span class="conv-status">
+                <span
+                  v-if="runStatus(c.id) === 'running'"
+                  class="run-badge run-running"
+                  aria-label="任务进行中"
+                >
+                  <el-icon class="is-loading" :size="14"><Loading /></el-icon>
+                </span>
+                <span
+                  v-else-if="runStatus(c.id) === 'waiting_confirm'"
+                  class="run-badge run-confirm"
+                  title="待审批确认"
+                  aria-label="待审批确认"
+                >
+                  <el-icon :size="14"><Stamp /></el-icon>
+                </span>
+                <span
+                  v-else-if="
+                    attentionOf(c.id) === 'failed' &&
+                    runStatus(c.id) !== 'running' &&
+                    runStatus(c.id) !== 'waiting_confirm'
+                  "
+                  class="run-badge run-attention-failed"
+                  title="有新失败"
+                  aria-label="有新失败"
+                >
+                  <el-icon :size="13"><CircleClose /></el-icon>
+                </span>
+                <span
+                  v-else-if="runStatus(c.id) === 'failed'"
+                  class="run-badge run-failed"
+                  aria-label="任务失败"
+                >
+                  <el-icon :size="13"><CircleClose /></el-icon>
+                </span>
+                <span
+                  v-else-if="attentionOf(c.id) === 'done' && runStatus(c.id) !== 'running'"
+                  class="run-badge run-attention-done"
+                  title="有新完成"
+                  aria-label="有新完成"
+                >
+                  <el-icon :size="14"><CircleCheck /></el-icon>
+                </span>
+                <span v-else class="run-badge run-idle" aria-hidden="true">
+                  <el-icon :size="14"><ChatDotRound /></el-icon>
+                </span>
+              </span>
               <div class="conv-main">
                 <div class="conv-title-row">
                   <span class="conv-title">{{ threadDisplayTitle(c.title) }}</span>
-                  <span
-                    v-if="runStatus(c.id) === 'running'"
-                    class="run-badge run-running"
-                    aria-label="任务进行中"
-                  >
-                    <el-icon class="is-loading" :size="14"><Loading /></el-icon>
-                  </span>
-                  <span
-                    v-else-if="runStatus(c.id) === 'waiting_confirm'"
-                    class="run-badge run-confirm"
-                    title="待审批确认"
-                    aria-label="待审批确认"
-                  >
-                    <el-icon :size="14"><Stamp /></el-icon>
-                  </span>
-                  <span
-                    v-else-if="
-                      attentionOf(c.id) === 'failed' &&
-                      runStatus(c.id) !== 'running' &&
-                      runStatus(c.id) !== 'waiting_confirm'
-                    "
-                    class="run-badge run-attention-failed"
-                    title="有新失败"
-                    aria-label="有新失败"
-                  >
-                    <el-icon :size="13"><CircleClose /></el-icon>
-                  </span>
-                  <span
-                    v-else-if="runStatus(c.id) === 'failed'"
-                    class="run-badge run-failed"
-                    aria-label="任务失败"
-                  >
-                    <el-icon :size="13"><CircleClose /></el-icon>
-                  </span>
-                  <span
-                    v-else-if="attentionOf(c.id) === 'done' && runStatus(c.id) !== 'running'"
-                    class="run-badge run-attention-done"
-                    title="有新完成"
-                    aria-label="有新完成"
-                  >
-                    <el-icon :size="14"><CircleCheck /></el-icon>
-                  </span>
                 </div>
                 <span v-if="c.lastChannel || c.updatedAt" class="conv-meta">
                   <span v-if="channelLabel(c.lastChannel)">{{ channelLabel(c.lastChannel) }}</span>
@@ -564,20 +570,28 @@ function onConvListScroll(ev: Event) {
 .conv {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
-  min-height: 40px;
+  gap: 8px;
+  min-height: 44px;
   padding: 8px 10px;
   border-radius: 10px;
   cursor: pointer;
-  transition: background 0.18s, transform 0.18s var(--ds-ease);
+  transition: background 0.18s;
 }
 .conv:hover {
   background: rgba(255, 255, 255, 0.14);
-  transform: translateX(2px);
 }
 .conv.active {
   background: rgba(255, 255, 255, 0.24);
   box-shadow: inset 3px 0 0 #fff;
+}
+.conv-status {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .conv-main {
   flex: 1;
@@ -633,6 +647,10 @@ function onConvListScroll(ev: Event) {
   background: #fef3f2;
   box-shadow: 0 0 0 2px rgba(240, 68, 56, 0.25);
 }
+.run-idle {
+  color: rgba(255, 255, 255, 0.55);
+  opacity: 0.9;
+}
 .page-hint {
   padding: 10px 8px 6px;
   text-align: center;
@@ -670,13 +688,18 @@ function onConvListScroll(ev: Event) {
   opacity: 0.85;
 }
 .conv-acts {
-  display: none;
+  display: inline-flex;
   gap: 2px;
-  flex-shrink: 0;
+  flex: 0 0 52px;
+  width: 52px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
 }
 .conv:hover .conv-acts,
 .conv.active .conv-acts {
-  display: inline-flex;
+  opacity: 1;
+  pointer-events: auto;
 }
 .conv-acts button {
   width: 24px;
@@ -689,11 +712,10 @@ function onConvListScroll(ev: Event) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.15s, transform 0.15s;
+  transition: background 0.15s;
 }
 .conv-acts button:hover {
   background: rgba(255, 255, 255, 0.22);
-  transform: scale(1.06);
 }
 .rename-input {
   flex: 1;

@@ -348,11 +348,15 @@ export interface ChatDocumentsResponse {
 
 export function listDocuments(
   page = 1,
-  pageSize = 50,
+  pageSize = 20,
   origin?: 'upload' | 'export',
+  opts?: { q?: string; createdFrom?: string },
 ): Promise<ChatDocumentsResponse> {
   const q = new URLSearchParams({ page: String(page), page_size: String(pageSize) })
   if (origin) q.set('origin', origin)
+  const name = opts?.q?.trim()
+  if (name) q.set('q', name)
+  if (opts?.createdFrom) q.set('created_from', opts.createdFrom)
   return request('GET', `/v1/chat/documents?${q}`, undefined, auth())
 }
 
