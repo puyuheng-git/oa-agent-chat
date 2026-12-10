@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   assistantDisplayFields, cellText, clearMemory, clearTicket, deleteMemory, formatRelativeTime,
+  type SubagentDelta, subagentThinkingText,
   getDevStatus, hasTicket, listMemory, mapThreadMessages, memoryKindLabel, openDevSession, openSession, parseSse, plainText,
   pollSettings, refreshDelayMs, replyDataBlocks, sendMessage, sendMessageStream, splitModelContent,
   StreamAbortedError, takeLaunchCode, threadDisplayTitle, wantsDevLogin, welcomeExamples, getThreadMessages,
@@ -38,6 +39,32 @@ describe('streaming', () => {
     expect(labels[0]).toContain('理解')
     expect(pieces.join('')).toBe('好')
     expect(r.run_id).toBe('r1')
+  })
+
+  it('sendMessageStream 回调 subagent_delta 且不因此结束', async () => {
+    const body =
+      'event: subagent_delta\ndata: {"subagent_id":"s1","type":"page","label":"页面理解","text":"<think>看表"}\n\n' +
+      'event: delta\ndata: {"text":"好"}\n\n' +
+      'event: done\ndata: {"run_id":"r1","thread_id":"t","run_status":"succeeded","reply":{"type":"markdown","content":"好","data":null}}\n\n'
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 200 })))
+    const deltas: SubagentDelta[] = []
+    const pieces: string[] = []
+    const r = await sendMessageStream('hi', {
+      onDelta: (p) => pieces.push(p),
+      onSubagentDelta: (d) => deltas.push(d),
+    })
+    expect(deltas).toEqual([
+      { subagent_id: 's1', type: 'page', label: '页面理解', text: '<think>看表' },
+    ])
+    expect(pieces.join('')).toBe('好')
+    expect(r.run_id).toBe('r1')
+  })
+
+  it('subagentThinkingText 剥 think 标签，无标签则保留正文', () => {
+    expect(subagentThinkingText('<think>看表')).toBe('看表')
+    expect(subagentThinkingText('<think>看表</think>')).toBe('看表')
+    expect(subagentThinkingText('直接说明')).toBe('直接说明')
+    expect(subagentThinkingText('<think>先</think>后')).toBe('先\n\n后')
   })
 
   it('sendMessageStream 支持 AbortSignal 中止', async () => {
