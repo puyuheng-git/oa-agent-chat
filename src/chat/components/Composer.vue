@@ -149,26 +149,19 @@ function removeAtt(id: string) {
         />
         <div class="toolbar">
           <div class="left">
-            <el-tooltip content="添加附件，发送时再上传" placement="top">
-              <button type="button" class="tool-btn" @click="pickFiles">
-                <el-icon :size="16"><Paperclip /></el-icon>
-                <span>附件</span>
-              </button>
-            </el-tooltip>
-            <el-tooltip
+            <button type="button" class="tool-btn" @click="pickFiles">
+              <el-icon :size="16"><Paperclip /></el-icon>
+              <span>附件</span>
+            </button>
+            <button
               v-if="pageAgentAvailable"
-              :content="pendingPageAttach ? '取消附带当前页' : '附带当前 OA 页面（仅随下一条消息发送一次）'"
-              placement="top"
+              type="button"
+              :class="['tool-btn', { active: pendingPageAttach }]"
+              @click="emit('toggle-page-attach')"
             >
-              <button
-                type="button"
-                :class="['tool-btn', { active: pendingPageAttach }]"
-                @click="emit('toggle-page-attach')"
-              >
-                <el-icon :size="16"><Monitor /></el-icon>
-                <span>当前页</span>
-              </button>
-            </el-tooltip>
+              <el-icon :size="16"><Monitor /></el-icon>
+              <span>当前页</span>
+            </button>
             <input ref="fileInput" type="file" multiple class="hidden" :accept="ACCEPT" @change="onFiles" />
           </div>
           <div class="right">

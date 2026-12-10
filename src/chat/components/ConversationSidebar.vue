@@ -16,9 +16,11 @@ import {
   Loading,
   Stamp,
   CircleClose,
+  CircleCheck,
 } from '@element-plus/icons-vue'
 import { formatRelativeTime, threadDisplayTitle } from '../api'
 import { sortConversationsByRunStatus, type ThreadRunStatus } from '../thread-runs'
+import type { ThreadAttention } from '../thread-attention'
 import type { LocalConversation, NavKey } from '../types'
 
 const props = defineProps<{
@@ -27,6 +29,7 @@ const props = defineProps<{
   conversations: LocalConversation[]
   activeConversationId: string
   runStatusById?: Record<string, ThreadRunStatus | undefined>
+  attentionById?: Record<string, ThreadAttention>
   threadsLoadingMore?: boolean
   threadsHasMore?: boolean
 }>()
@@ -73,11 +76,19 @@ const filtered = computed(() => {
     : props.conversations.filter((c) =>
         threadDisplayTitle(c.title).toLowerCase().includes(q),
       )
-  return sortConversationsByRunStatus(base, props.runStatusById ?? {})
+  return sortConversationsByRunStatus(
+    base,
+    props.runStatusById ?? {},
+    props.attentionById ?? {},
+  )
 })
 
 function runStatus(id: string): ThreadRunStatus | undefined {
   return props.runStatusById?.[id]
+}
+
+function attentionOf(id: string): ThreadAttention | undefined {
+  return props.attentionById?.[id]
 }
 
 function channelLabel(ch: string | null | undefined) {
@@ -193,11 +204,31 @@ function onConvListScroll(ev: Event) {
                     <el-icon :size="14"><Stamp /></el-icon>
                   </span>
                   <span
+                    v-else-if="
+                      attentionOf(c.id) === 'failed' &&
+                      runStatus(c.id) !== 'running' &&
+                      runStatus(c.id) !== 'waiting_confirm'
+                    "
+                    class="run-badge run-attention-failed"
+                    title="有新失败"
+                    aria-label="有新失败"
+                  >
+                    <el-icon :size="13"><CircleClose /></el-icon>
+                  </span>
+                  <span
                     v-else-if="runStatus(c.id) === 'failed'"
                     class="run-badge run-failed"
                     aria-label="任务失败"
                   >
                     <el-icon :size="13"><CircleClose /></el-icon>
+                  </span>
+                  <span
+                    v-else-if="attentionOf(c.id) === 'done' && runStatus(c.id) !== 'running'"
+                    class="run-badge run-attention-done"
+                    title="有新完成"
+                    aria-label="有新完成"
+                  >
+                    <el-icon :size="14"><CircleCheck /></el-icon>
                   </span>
                 </div>
                 <span v-if="c.lastChannel || c.updatedAt" class="conv-meta">
@@ -592,6 +623,15 @@ function onConvListScroll(ev: Event) {
 .run-failed {
   color: #ffb4b0;
   opacity: 0.95;
+}
+.run-attention-done {
+  color: #12b76a;
+  background: #ecfdf3;
+}
+.run-attention-failed {
+  color: #f04438;
+  background: #fef3f2;
+  box-shadow: 0 0 0 2px rgba(240, 68, 56, 0.25);
 }
 .page-hint {
   padding: 10px 8px 6px;

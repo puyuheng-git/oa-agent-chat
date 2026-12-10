@@ -5,6 +5,8 @@ export const OA_MSG_RELAUNCH_ACK = 'oa-agent-chat:relaunch-ack'
 export const OA_MSG_BACK = 'oa-agent-chat:back-to-oa'
 /** 有待确认时通知宿主悬浮钮显示提醒（窗口关闭时可见） */
 export const OA_MSG_CONFIRM_REMINDER = 'oa-agent-chat:confirm-reminder'
+/** 非当前会话完成/失败未读，或关窗期间当前会话结束时通知悬浮钮 */
+export const OA_MSG_TASK_REMINDER = 'oa-agent-chat:task-reminder'
 
 export function postToOaParent(type: string, payload: Record<string, unknown> = {}): void {
   if (window.parent === window) return
@@ -15,6 +17,16 @@ export function postToOaParent(type: string, payload: Record<string, unknown> = 
 export function notifyConfirmReminder(count: number): void {
   const n = Math.max(0, Math.floor(Number(count) || 0))
   postToOaParent(OA_MSG_CONFIRM_REMINDER, { count: n, pending: n > 0 })
+}
+
+export function notifyTaskReminder(doneCount: number, failedCount: number): void {
+  const done = Math.max(0, Math.floor(Number(doneCount) || 0))
+  const failed = Math.max(0, Math.floor(Number(failedCount) || 0))
+  postToOaParent(OA_MSG_TASK_REMINDER, {
+    doneCount: done,
+    failedCount: failed,
+    pending: done + failed > 0,
+  })
 }
 
 let relaunchInFlight: Promise<void> | null = null
