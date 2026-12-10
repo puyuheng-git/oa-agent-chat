@@ -52,6 +52,7 @@ import { composeWireMessage, probePageAgent, requestPageSnapshot } from './page-
 import { formatPageAttachLabel } from './page-attach-label'
 import { deriveThreadRunStatus, type ThreadRunStatus } from './thread-runs'
 import AppLayout from './components/AppLayout.vue'
+import type { PreviewFile } from './preview-file'
 import { canSendMessage } from './components/files-from-clipboard'
 import {
   findReusableEmptyConversation,
@@ -109,6 +110,14 @@ const pageAttachLabel = ref('')
 
 const sidebarCollapsed = ref(typeof window !== 'undefined' ? window.innerWidth <= 768 : false)
 const inspectorOpen = ref(typeof window !== 'undefined' ? window.innerWidth > 1100 : true)
+const railMode = ref<'task' | 'preview'>('task')
+const chatPreviewFile = ref<PreviewFile | null>(null)
+
+function openChatPreview(file: PreviewFile) {
+  chatPreviewFile.value = file
+  railMode.value = 'preview'
+  inspectorOpen.value = true
+}
 const memoryOpen = ref(false)
 const activeNav = ref<NavKey>('conversations')
 
@@ -1206,6 +1215,7 @@ async function newChat() {
 
 async function selectConversation(id: string) {
   if (id === activeConversationId.value) return
+  chatPreviewFile.value = null
   attentionById.value = clearThreadAttention(attentionById.value, id)
   const previousId = activeConversationId.value
   parkActiveThreadView()
@@ -1477,6 +1487,8 @@ defineExpose({
       :session-title="sessionTitle"
       :sidebar-collapsed="sidebarCollapsed"
       :inspector-open="inspectorOpen"
+      :rail-mode="railMode"
+      :preview-file="chatPreviewFile"
       :active-nav="activeNav"
       :conversations="conversations"
       :active-conversation-id="activeConversationId"
@@ -1504,6 +1516,8 @@ defineExpose({
       @update:memory-open="memoryOpen = $event"
       @open-memory="memoryOpen = true"
       @update:inspector-open="inspectorOpen = $event"
+      @update:rail-mode="railMode = $event"
+      @preview-file="openChatPreview"
       @update:active-nav="onNav"
       @update:input="input = $event"
       @update:attachments="attachments = $event"

@@ -4,7 +4,8 @@ import ConversationSidebar from './ConversationSidebar.vue'
 import ChatPanel from './ChatPanel.vue'
 import DocumentsPanel from './DocumentsPanel.vue'
 import SkillsPanel from './SkillsPanel.vue'
-import TaskInspector from './TaskInspector.vue'
+import RightRail from './RightRail.vue'
+import type { PreviewFile } from '../preview-file'
 import MemoryPanel from './MemoryPanel.vue'
 import type { Reply } from '../api'
 import type {
@@ -23,6 +24,8 @@ defineProps<{
   sessionTitle?: string
   sidebarCollapsed: boolean
   inspectorOpen: boolean
+  railMode: 'task' | 'preview'
+  previewFile: PreviewFile | null
   activeNav: NavKey
   conversations: LocalConversation[]
   activeConversationId: string
@@ -51,6 +54,7 @@ defineProps<{
 const emit = defineEmits<{
   'update:sidebarCollapsed': [v: boolean]
   'update:inspectorOpen': [v: boolean]
+  'update:railMode': [m: 'task' | 'preview']
   'update:activeNav': [k: NavKey]
   'update:input': [v: string]
   'update:attachments': [items: PendingAttachment[]]
@@ -65,6 +69,7 @@ const emit = defineEmits<{
   confirmResolved: [msg: ChatMessage, reply: Reply]
   approve: [id: string]
   reject: [id: string]
+  'preview-file': [f: PreviewFile]
   'update:memoryOpen': [v: boolean]
   'open-memory': []
   'toggle-page-attach': []
@@ -132,16 +137,19 @@ const emit = defineEmits<{
             @regenerate="emit('regenerate', $event)"
             @confirm-resolved="(msg, reply) => emit('confirmResolved', msg, reply)"
             @toggle-page-attach="emit('toggle-page-attach')"
+            @preview-file="emit('preview-file', $event)"
           />
-          <TaskInspector
-            v-if="inspectorOpen"
-            class="desktop-inspector"
+          <RightRail
+            :open="inspectorOpen"
+            :mode="railMode"
             :task="task"
             :thread-id="threadId"
-            :open="inspectorOpen"
+            :preview-file="previewFile"
             @update:open="emit('update:inspectorOpen', $event)"
+            @update:mode="emit('update:railMode', $event)"
             @approve="emit('approve', $event)"
             @reject="emit('reject', $event)"
+            @preview-file="emit('preview-file', $event)"
           />
         </template>
       </div>
@@ -194,17 +202,6 @@ const emit = defineEmits<{
   to {
     opacity: 1;
     transform: translateX(0);
-  }
-}
-
-@media (max-width: 1100px) {
-  .desktop-inspector {
-    position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 40;
-    box-shadow: -4px 0 20px rgba(23, 43, 77, 0.1);
   }
 }
 

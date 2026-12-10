@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { CopyDocument, RefreshRight } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import {
@@ -12,12 +12,21 @@ import { exportArtifact, linkifyExportFilename, parseExportDownloadHref } from '
 import { renderMarkdown, renderMarkdownEnhanced } from '../markdown'
 import { ASSISTANT_AVATAR_ALT, ASSISTANT_AVATAR_URL } from '../../shared/branding'
 import { errorMessage } from '../../shared/http'
+import {
+  inferPreviewKind,
+  previewFromArtifact,
+  type PreviewFile,
+} from '../preview-file'
 import { confirmSubmitKey, type ChatMessage } from '../types'
 import SkillConfirmCard from './SkillConfirmCard.vue'
 import ThinkingBlock from './ThinkingBlock.vue'
 
 const props = defineProps<{ message: ChatMessage }>()
-const emit = defineEmits<{ regenerate: []; confirmResolved: [reply: Reply] }>()
+const emit = defineEmits<{
+  regenerate: []
+  confirmResolved: [reply: Reply]
+  'preview-file': [f: PreviewFile]
+}>()
 
 const isError = computed(() => props.message.reply?.type === 'error')
 const isWaiting = computed(() => props.message.reply?.type === 'pending')
@@ -49,6 +58,15 @@ const answerHtml = ref('')
 const lightboxSrc = ref('')
 /** 过期的增强结果不能盖住更新的正文。 */
 let renderSeq = 0
+/** 导出链接单击延迟下载，双击可取消并改为预览。 */
+let exportClickTimer: ReturnType<typeof setTimeout> | null = null
+
+onBeforeUnmount(() => {
+  if (exportClickTimer) {
+    clearTimeout(exportClickTimer)
+    exportClickTimer = null
+  }
+})
 
 watch(
   () =>
@@ -136,11 +154,45 @@ async function onAnswerClick(e: MouseEvent) {
   if (!parsed) return
   e.preventDefault()
   const name = exportFile.value?.name || a.textContent?.trim() || '导出.xlsx'
-  try {
-    await downloadExportFile(parsed.ticket, name)
-  } catch (err) {
-    ElMessage.error(errorMessage(err))
+  if (exportClickTimer) clearTimeout(exportClickTimer)
+  exportClickTimer = setTimeout(() => {
+    exportClickTimer = null
+    void (async () => {
+      try {
+        await downloadExportFile(parsed.ticket, name)
+      } catch (err) {
+        ElMessage.error(errorMessage(err))
+      }
+    })()
+  }, 250)
+}
+
+function onAnswerDblClick(e: MouseEvent) {
+  const el = e.target
+  if (!(el instanceof Element)) return
+  const a = el.closest('a')
+  if (!a) return
+  const parsed = parseExportDownloadHref(a.getAttribute('href') || '')
+  if (!parsed) return
+  e.preventDefault()
+  if (exportClickTimer) {
+    clearTimeout(exportClickTimer)
+    exportClickTimer = null
   }
+  const name = exportFile.value?.name || a.textContent?.trim() || '导出.xlsx'
+  const art = exportFile.value
+  const preview =
+    art && art.exportTicket === parsed.ticket
+      ? previewFromArtifact(art)
+      : {
+          id: parsed.ticket,
+          name,
+          kind: inferPreviewKind(name),
+          source: 'export' as const,
+          exportTicket: parsed.ticket,
+          downloadVia: 'export' as const,
+        }
+  emit('preview-file', preview)
 }
 </script>
 
@@ -167,7 +219,7 @@ async function onAnswerClick(e: MouseEvent) {
         />
 
         <div v-if="showAnswer && !isConfirmPending" class="text md-body">
-          <div class="md" v-html="answerHtml" @click="onAnswerClick" /><span
+          <div class="md" v-html="answerHtml" @click="onAnswerClick" @dblclick="onAnswerDblClick" /><span
             v-if="message.streaming && !message.thinkingActive"
             class="cursor"
           >▍</span>

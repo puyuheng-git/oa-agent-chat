@@ -10,9 +10,12 @@ import {
 import { errorMessage } from '../../shared/http'
 
 const props = defineProps<{
-  origin: 'export' | 'upload'
-  title: string
   active: boolean
+  selectedId?: string | null
+}>()
+
+const emit = defineEmits<{
+  select: [row: ChatDocumentItem]
 }>()
 
 const PAGE_SIZE = 20
@@ -29,7 +32,6 @@ let debounceTimer: ReturnType<typeof setTimeout> | null = null
 let loadSeq = 0
 
 const hasMore = computed(() => items.value.length < total.value)
-const showIndex = computed(() => props.origin === 'upload')
 
 const timeOptions: { key: DocumentTimePreset; label: string }[] = [
   { key: 'all', label: '全部' },
@@ -69,6 +71,10 @@ function indexLabel(row: ChatDocumentItem) {
   return status
 }
 
+function showIndexForRow(row: ChatDocumentItem) {
+  return row.origin === 'upload'
+}
+
 async function load(reset: boolean) {
   if (!reset) {
     if (!hasMore.value || loadingMore.value || loading.value) return
@@ -87,7 +93,7 @@ async function load(reset: boolean) {
       q: qApplied.value || undefined,
       createdFrom,
     }
-    const res = await listDocuments(page, PAGE_SIZE, props.origin, opts)
+    const res = await listDocuments(page, PAGE_SIZE, undefined, opts)
     if (seq !== loadSeq) return
     total.value = res.total
     items.value = reset ? res.items : items.value.concat(res.items)
@@ -123,6 +129,10 @@ function onScroll(ev: Event) {
   if (remain <= 72) void load(false)
 }
 
+function onRowClick(row: ChatDocumentItem) {
+  emit('select', row)
+}
+
 async function onDownload(row: ChatDocumentItem) {
   try {
     const name = row.filename || '文件'
@@ -152,7 +162,7 @@ onUnmounted(() => {
   <section class="col">
     <header class="col-head">
       <h3 class="col-title">
-        {{ title }}
+        全部文件
         <span class="count">{{ total }}</span>
       </h3>
       <input
@@ -160,10 +170,10 @@ onUnmounted(() => {
         type="search"
         class="q-input"
         placeholder="按文件名搜索"
-        :aria-label="`${title}文件名搜索`"
+        aria-label="文档文件名搜索"
         @input="onQInput"
       />
-      <div class="time-row" role="group" :aria-label="`${title}时间筛选`">
+      <div class="time-row" role="group" aria-label="文档时间筛选">
         <button
           v-for="opt in timeOptions"
           :key="opt.key"
@@ -178,16 +188,33 @@ onUnmounted(() => {
 
     <div v-loading="loading" class="col-body" @scroll.passive="onScroll">
       <ul v-if="items.length" class="list">
-        <li v-for="row in items" :key="row.file_id" class="item">
+        <li
+          v-for="row in items"
+          :key="row.file_id"
+          :class="['item', { selected: selectedId === row.file_id }]"
+          role="button"
+          tabindex="0"
+          @click="onRowClick(row)"
+          @keydown.enter="onRowClick(row)"
+        >
           <el-icon class="ico"><Document /></el-icon>
           <div class="meta">
-            <span class="name" :title="row.filename">{{ row.filename || '文件' }}</span>
+            <span class="name-row">
+              <span
+                :class="['tag', row.origin === 'export' ? 'export' : 'upload']"
+              >
+                {{ row.origin === 'export' ? '导出' : '上传' }}
+              </span>
+              <span class="name" :title="row.filename">{{ row.filename || '文件' }}</span>
+            </span>
             <span class="sub">
               {{ sizeLabel(row.size_bytes) }} · {{ formatTime(row.created_at) }}
-              <template v-if="showIndex && indexLabel(row)"> · {{ indexLabel(row) }}</template>
+              <template v-if="showIndexForRow(row) && indexLabel(row)">
+                · {{ indexLabel(row) }}
+              </template>
             </span>
           </div>
-          <button type="button" class="dl" @click="onDownload(row)">
+          <button type="button" class="dl" @click.stop="onDownload(row)">
             <el-icon><Download /></el-icon>
             下载
           </button>
@@ -294,6 +321,15 @@ onUnmounted(() => {
   border: 1px solid var(--ds-line);
   border-radius: 10px;
   background: #fff;
+  cursor: pointer;
+}
+.item:hover {
+  border-color: var(--ds-brand);
+  background: var(--ds-brand-soft);
+}
+.item.selected {
+  border-color: var(--ds-brand);
+  box-shadow: 0 0 0 1px var(--ds-brand);
 }
 .ico {
   color: var(--ds-brand);
@@ -306,12 +342,35 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 2px;
 }
+.name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.tag {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 4px;
+  padding: 1px 6px;
+  line-height: 1.4;
+}
+.tag.export {
+  background: #eef5ff;
+  color: #2b6cb0;
+}
+.tag.upload {
+  background: #f0fdf4;
+  color: #15803d;
+}
 .name {
   font-size: 14px;
   color: var(--ds-title);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
 }
 .sub {
   font-size: 12px;

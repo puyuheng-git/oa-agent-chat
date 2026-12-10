@@ -11,7 +11,7 @@ import ToolActivityList from './ToolActivityList.vue'
 import ArtifactCard from './ArtifactCard.vue'
 import ApprovalCard from './ApprovalCard.vue'
 import EmptyState from './EmptyState.vue'
-import DocumentPreviewDrawer from './DocumentPreviewDrawer.vue'
+import { previewFromArtifact, type PreviewFile } from '../preview-file'
 
 const props = defineProps<{
   task: AgentTask | null
@@ -23,11 +23,10 @@ const emit = defineEmits<{
   'update:open': [v: boolean]
   approve: [id: string]
   reject: [id: string]
+  'preview-file': [f: PreviewFile]
 }>()
 
 const stepsExpanded = ref(true)
-const previewOpen = ref(false)
-const previewFile = ref<ArtifactFile | null>(null)
 
 /** 未实际调用工具 / 生成文件时，不展示对应步骤行。 */
 function filterSteps(task: AgentTask): TaskStep[] {
@@ -48,8 +47,9 @@ watch(
 )
 
 function onPreview(file: ArtifactFile) {
-  previewFile.value = file
-  previewOpen.value = true
+  if (!file.previewable) return
+  const preview = previewFromArtifact(file)
+  emit('preview-file', preview)
 }
 
 async function onDownload(file: ArtifactFile) {
@@ -70,7 +70,7 @@ async function onDownload(file: ArtifactFile) {
 </script>
 
 <template>
-  <aside :class="['inspector', { open }]">
+  <div :class="['inspector', { open }]">
     <div class="head">
       <div class="title">
         <el-icon><Monitor /></el-icon>
@@ -133,19 +133,17 @@ async function onDownload(file: ArtifactFile) {
       </template>
     </div>
 
-    <DocumentPreviewDrawer v-model:open="previewOpen" :file="previewFile" />
-  </aside>
+  </div>
 </template>
 
 <style scoped>
 .inspector {
   display: flex;
   flex-direction: column;
-  width: var(--ds-inspector-w);
-  background: #fafcfe;
-  border-left: 1px solid var(--ds-line);
+  width: 100%;
   height: 100%;
   min-height: 0;
+  background: #fafcfe;
 }
 .head {
   display: flex;
