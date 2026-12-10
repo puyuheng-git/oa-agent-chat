@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   assistantDisplayFields, cellText, clearMemory, clearTicket, deleteMemory, formatRelativeTime,
   type SubagentDelta, subagentThinkingText,
-  getDevStatus, hasTicket, listMemory, mapThreadMessages, memoryKindLabel, openDevSession, openSession, parseSse, plainText,
+  getDevStatus, hasTicket, listMemory, mapThreadMessages, memoryKindLabel, normalizeReplyType, openDevSession, openSession, parseSse, plainText,
   pollSettings, refreshDelayMs, replyDataBlocks, sendMessage, sendMessageStream, splitModelContent,
   uploadAttachments,
   StreamAbortedError, takeLaunchCode, threadDisplayTitle, wantsDevLogin, welcomeExamples, getThreadMessages,
@@ -380,6 +380,28 @@ describe('chat api', () => {
     expect(mapped[1].text).toBe('**OK**')
     expect(mapped[1].runId).toBe('run_1')
     expect(mapped[1].reply?.type).toBe('markdown')
+  })
+
+  it('历史确认卡：截断的 reply_type 仍映射为 confirmation_pending', () => {
+    expect(normalizeReplyType('confirmation_pe', { task_id: 't1' })).toBe('confirmation_pending')
+    const mapped = mapThreadMessages([
+      {
+        message_id: 'c1',
+        role: 'assistant',
+        content: '请确认执行计划',
+        reply_type: 'confirmation_pe',
+        data: {
+          task_id: 'task_1',
+          token: 'tok',
+          confirm_kind: 'agent_plan',
+          plan_text: '请确认',
+        },
+        created_at: '2026-01-01T00:00:00Z',
+        run_id: 'run_c',
+      },
+    ])
+    expect(mapped[0].reply?.type).toBe('confirmation_pending')
+    expect((mapped[0].reply?.data as { token?: string })?.token).toBe('tok')
   })
 
   it('replyDataBlocks 展平 bundle 中的表格', () => {

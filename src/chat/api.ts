@@ -500,10 +500,26 @@ export function formatRelativeTime(iso: string | null | undefined, nowMs: number
   return new Date(t).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
 }
 
+/** 兼容历史库把 confirmation_pending 截成 16 字的行。 */
+export function normalizeReplyType(
+  replyType: string | null | undefined,
+  data: unknown,
+): Reply['type'] {
+  const raw = (replyType || '').trim()
+  if (raw === 'confirmation_pending') return 'confirmation_pending'
+  if (raw.startsWith('confirmation_')) return 'confirmation_pending'
+  if (data && typeof data === 'object') {
+    const d = data as ConfirmationPendingData
+    if (d.task_id && (d.confirm_kind === 'agent_plan' || d.confirm_kind === 'skill_pack' || d.confirm_kind === 'write' || d.token)) {
+      return 'confirmation_pending'
+    }
+  }
+  return (raw || 'text') as Reply['type']
+}
+
 function threadMessageToReply(m: ThreadMessageItem): Reply {
-  const type = (m.reply_type || 'text') as Reply['type']
   return {
-    type,
+    type: normalizeReplyType(m.reply_type, m.data),
     content: m.content,
     data: (m.data as ReplyData) ?? null,
     error_code: m.error_code ?? undefined,
