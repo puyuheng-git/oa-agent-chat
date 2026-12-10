@@ -24,6 +24,8 @@ const props = defineProps<{
   pageAgentAvailable?: boolean
   /** 是否将在下次发送附带当前页 */
   pendingPageAttach?: boolean
+  /** 当前页菜单路径预览；空则回退「当前 OA 页面」 */
+  pageAttachLabel?: string
 }>()
 
 const emit = defineEmits<{
@@ -127,7 +129,7 @@ function removeAtt(id: string) {
       <AttachmentList :items="attachments" :uploading="sending" @remove="removeAtt" />
       <p v-if="attachHint" class="attach-status">{{ attachHint }}</p>
       <p v-if="pendingPageAttach" class="page-attach-status">
-        将附带当前 OA 页面
+        将附带：{{ pageAttachLabel || '当前 OA 页面' }}
         <button type="button" class="cancel-page" @click="emit('toggle-page-attach')">取消</button>
       </p>
       <div :class="['box', { focused, sending }]">

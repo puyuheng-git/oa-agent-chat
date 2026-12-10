@@ -53,11 +53,18 @@
   var css =
     '#oa-agent-bubble-button{position:fixed;right:' + right + ';bottom:' + bottom + ';width:' + BTN_SIZE + 'px;height:' + BTN_SIZE + 'px;' +
     'border-radius:50%;border:0;background:#fff;cursor:grab;z-index:2147483646;' +
-    'box-shadow:0 4px 12px rgba(0,0,0,.25);padding:0;overflow:hidden;line-height:0;' +
+    'box-shadow:0 4px 12px rgba(0,0,0,.25);padding:0;overflow:visible;line-height:0;' +
     'touch-action:none;-webkit-user-select:none;user-select:none}' +
     '#oa-agent-bubble-button.oa-agent-dragging{cursor:grabbing}' +
     '#oa-agent-bubble-button img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%;' +
     'pointer-events:none;-webkit-user-drag:none}' +
+    '#oa-agent-bubble-button.oa-agent-confirm-pending{box-shadow:0 4px 14px rgba(247,144,9,.45),0 0 0 2px rgba(247,144,9,.35)}' +
+    '#oa-agent-bubble-button .oa-agent-confirm-dot{display:none;position:absolute;top:4px;right:4px;min-width:18px;height:18px;' +
+    'padding:0 5px;border-radius:999px;background:#F79009;color:#fff;font:700 11px/18px system-ui,"Microsoft YaHei",sans-serif;' +
+    'text-align:center;box-shadow:0 0 0 2px #fff;box-sizing:border-box}' +
+    '#oa-agent-bubble-button.oa-agent-confirm-pending .oa-agent-confirm-dot{display:inline-block}' +
+    '@keyframes oa-agent-confirm-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}' +
+    '#oa-agent-bubble-button.oa-agent-confirm-pending{animation:oa-agent-confirm-pulse 1.6s ease-in-out infinite}' +
     '#oa-agent-bubble-window{position:fixed;left:50%;top:50%;right:auto;bottom:auto;' +
     '-webkit-transform:translate(-50%,-50%);transform:translate(-50%,-50%);' +
     'width:' + width + ';height:' + height + ';max-height:calc(100vh - 2rem);max-width:calc(100vw - 2rem);background:#fff;' +
@@ -108,6 +115,8 @@
     button.appendChild(
       el('img', { src: avatarUrl, alt: '', width: String(BTN_SIZE), height: String(BTN_SIZE), draggable: 'false' })
     )
+    var confirmDot = el('span', { 'class': 'oa-agent-confirm-dot', 'aria-hidden': 'true' }, '!')
+    button.appendChild(confirmDot)
     var win = el('div', { id: 'oa-agent-bubble-window', role: 'dialog', 'aria-label': title })
     var head = el('div', { 'class': 'oa-agent-head' })
     var actions = el('span', {})
@@ -116,6 +125,38 @@
     var frame = null
     var reloading = false
     var cooldownTimer = null
+    var pendingConfirmCount = 0
+
+    function hasClass(node, name) {
+      var cur = ' ' + (node.className || '') + ' '
+      return cur.indexOf(' ' + name + ' ') >= 0
+    }
+    function addClass(node, name) {
+      if (!hasClass(node, name)) node.className = (node.className ? node.className + ' ' : '') + name
+    }
+    function removeClass(node, name) {
+      var parts = (node.className || '').split(/\s+/)
+      var out = []
+      for (var i = 0; i < parts.length; i++) {
+        if (parts[i] && parts[i] !== name) out.push(parts[i])
+      }
+      node.className = out.join(' ')
+    }
+
+    /** 聊天窗关闭且有待确认时，悬浮钮显示提醒 */
+    function syncConfirmReminder() {
+      var open = hasClass(win, 'oa-agent-open')
+      if (pendingConfirmCount > 0 && !open) {
+        addClass(button, 'oa-agent-confirm-pending')
+        confirmDot.textContent = pendingConfirmCount > 9 ? '9+' : String(pendingConfirmCount)
+        button.title = title + '（有 ' + pendingConfirmCount + ' 项待确认）'
+        button.setAttribute('aria-label', button.title)
+      } else {
+        removeClass(button, 'oa-agent-confirm-pending')
+        button.title = title
+        button.setAttribute('aria-label', title)
+      }
+    }
 
     head.appendChild(el('span', {}, title))
     actions.appendChild(reload)
@@ -143,9 +184,11 @@
         win.appendChild(frame)
       }
       win.className = 'oa-agent-open'
+      syncConfirmReminder()
     }
     function hide() {
       win.className = ''
+      syncConfirmReminder()
     }
 
     function relaunch() {
@@ -198,6 +241,15 @@
     on(window, 'message', function (ev) {
       var data = ev.data
       if (!data || typeof data !== 'object') return
+      // 待确认提醒：允许在 iframe 仍存在时更新；销毁后保留最后一次 count
+      if (data.type === 'oa-agent-chat:confirm-reminder') {
+        if (frame && ev.source && ev.source !== frame.contentWindow) return
+        var n = parseInt(data.count, 10)
+        if (isNaN(n) || n < 0) n = data.pending ? 1 : 0
+        pendingConfirmCount = n
+        syncConfirmReminder()
+        return
+      }
       if (!frame || ev.source !== frame.contentWindow) return
       var type = data.type
       if (type === 'oa-agent-chat:relaunch') {
@@ -351,7 +403,7 @@
       var dy = pt.y - dragState.startY
       if (!dragState.moved && (dx * dx + dy * dy) >= DRAG_THRESHOLD * DRAG_THRESHOLD) {
         dragState.moved = true
-        button.className = 'oa-agent-dragging'
+        addClass(button, 'oa-agent-dragging')
       }
       if (!dragState.moved) return
       if (e.cancelable && e.preventDefault) e.preventDefault()
@@ -405,7 +457,8 @@
           button.releasePointerCapture(state.pointerId)
         } catch (err) { /* 已释放忽略 */ }
       }
-      button.className = ''
+      removeClass(button, 'oa-agent-dragging')
+      syncConfirmReminder()
       dragState = null
       detachDragListeners()
     }

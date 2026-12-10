@@ -22,6 +22,7 @@ const props = defineProps<{
   placeholder?: string
   pageAgentAvailable?: boolean
   pendingPageAttach?: boolean
+  pageAttachLabel?: string
 }>()
 
 const emit = defineEmits<{
@@ -95,6 +96,7 @@ function onDrop(e: DragEvent) {
       :placeholder="placeholder"
       :page-agent-available="pageAgentAvailable"
       :pending-page-attach="pendingPageAttach"
+      :page-attach-label="pageAttachLabel"
       @update:model-value="emit('update:input', $event)"
       @update:attachments="emit('update:attachments', $event)"
       @send="emit('send')"

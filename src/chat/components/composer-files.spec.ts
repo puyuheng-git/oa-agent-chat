@@ -181,8 +181,12 @@ describe('uploadAttachments', () => {
     vi.stubGlobal('fetch', fn)
     const file = new File(['png'], 'a.png', { type: 'image/png' })
     const pending = uploadAttachments([file], ctrl.signal)
+    // 上传进会话闸门后，fetch 在微任务里才发出
+    await vi.waitFor(() => expect(fn).toHaveBeenCalled())
     const [, init] = fn.mock.calls[0] as unknown as [string, RequestInit]
-    expect(init.signal).toBe(ctrl.signal)
+    // uploadAttachments 用本地 AbortController 桥接外部 signal，不要求同一引用
+    expect(init.signal).toBeInstanceOf(AbortSignal)
+    expect(init.signal).not.toBe(ctrl.signal)
     await pending
 
     ctrl.abort()
@@ -233,11 +237,14 @@ type ChatHandle = {
   stop: () => void
   input: string
   sending: boolean
+  sendingThreadIds: Record<string, boolean>
   attachments: PendingAttachment[]
   messages: ChatMessage[]
   conversations: LocalConversation[]
   activeConversationId: string
   threadId: string
+  onConfirmResolved: (msg: ChatMessage, reply: ChatMessage['reply']) => void
+  submitConfirmation: (msg: ChatMessage, kind: 'confirm' | 'reject') => Promise<ChatMessage['reply']>
 }
 
 function uploadedResponse() {
@@ -249,6 +256,10 @@ function uploadedResponse() {
 
 function threadsResponse() {
   return new Response(JSON.stringify({ items: [THREAD], page: 1, page_size: 50, total: 1 }), { status: 200 })
+}
+
+function switchedResponse() {
+  return new Response(JSON.stringify({ thread_id: 'thr_1' }), { status: 200 })
 }
 
 async function mountChat() {
@@ -302,6 +313,8 @@ describe('发送草稿在上传中止和流式失败时保留', () => {
       'fetch',
       vi.fn((url: string) => {
         urls.push(String(url))
+        const target = String(url)
+        if (target.includes('/session/switch')) return Promise.resolve(switchedResponse())
         chat.vm.stop()
         return Promise.resolve(uploadedResponse())
       }),
@@ -334,6 +347,7 @@ describe('发送草稿在上传中止和流式失败时保留', () => {
             release = resolve
           })
         }
+        if (target.includes('/session/switch')) return Promise.resolve(switchedResponse())
         if (target.includes('/messages/stream')) return Promise.resolve(new Response(SSE_OK, { status: 200 }))
         if (target.includes('/threads')) return Promise.resolve(threadsResponse())
         return Promise.resolve(new Response('{}', { status: 404 }))
@@ -361,6 +375,7 @@ describe('发送草稿在上传中止和流式失败时保留', () => {
       vi.fn((url: string) => {
         const target = String(url)
         if (target.includes('/attachments')) return Promise.resolve(uploadedResponse())
+        if (target.includes('/session/switch')) return Promise.resolve(switchedResponse())
         if (target.includes('/messages/stream')) {
           return Promise.resolve(
             new Response(JSON.stringify({ error: { code: 'STREAM', message: '发送失败' } }), { status: 500 }),
@@ -389,6 +404,7 @@ describe('发送草稿在上传中止和流式失败时保留', () => {
       vi.fn((url: string) => {
         const target = String(url)
         if (target.includes('/attachments')) return Promise.resolve(uploadedResponse())
+        if (target.includes('/session/switch')) return Promise.resolve(switchedResponse())
         if (target.includes('/messages/stream')) return Promise.resolve(new Response(SSE_OK, { status: 200 }))
         if (target.includes('/threads')) return Promise.resolve(threadsResponse())
         return Promise.resolve(new Response('{}', { status: 404 }))
@@ -407,6 +423,85 @@ describe('发送草稿在上传中止和流式失败时保留', () => {
     expect(chat.vm.messages[1]?.role).toBe('user')
     expect(chat.vm.messages[1]?.text).toBe('你好')
     expect(chat.vm.messages[1]?.attachments).toBeUndefined()
+    await chat.unmount()
+  })
+})
+
+function confirmMessage(): ChatMessage {
+  return {
+    id: 'm-confirm',
+    role: 'assistant',
+    text: '请确认',
+    createdAt: 1,
+    reply: {
+      type: 'confirmation_pending',
+      content: '请确认',
+      data: { task_id: 'task_1', token: 'tok' },
+    },
+  }
+}
+
+describe('确认结果写回消息所属会话', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    clearTicket()
+  })
+
+  it('onConfirmResolved 写入消息所在会话，而不是当前打开的会话', async () => {
+    const chat = await mountChat()
+    const msg = confirmMessage()
+    chat.vm.conversations = [
+      { id: 'thr_1', title: null, updatedAt: 1, messages: [msg], historyLoaded: true },
+      { id: 'thr_2', title: null, updatedAt: 2, messages: [], historyLoaded: true },
+    ]
+    chat.vm.activeConversationId = 'thr_2'
+    chat.vm.onConfirmResolved(msg, { type: 'text', content: '已执行', data: null })
+    const owner = chat.vm.conversations.find((item) => item.id === 'thr_1')
+    expect(owner?.messages[0]?.reply?.type).toBe('text')
+    expect(owner?.messages[0]?.text).toBe('已执行')
+    expect(chat.vm.conversations.find((item) => item.id === 'thr_2')?.messages).toEqual([])
+    await chat.unmount()
+  })
+
+  it('确认请求期间把原会话标为进行中，返回后写回该会话', async () => {
+    const chat = await mountChat()
+    const msg = confirmMessage()
+    chat.vm.conversations = [
+      { id: 'thr_1', title: null, updatedAt: 1, messages: [msg], historyLoaded: true },
+      { id: 'thr_2', title: null, updatedAt: 2, messages: [], historyLoaded: true },
+    ]
+    chat.vm.activeConversationId = 'thr_2'
+    let release: (value: Response) => void = () => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            release = resolve
+          }),
+      ),
+    )
+    const pending = chat.vm.submitConfirmation(msg, 'confirm')
+    await vi.waitFor(() => expect(chat.vm.sendingThreadIds.thr_1).toBe(true))
+    expect(chat.vm.sendingThreadIds.thr_2).toBeUndefined()
+    release(
+      new Response(
+        JSON.stringify({
+          run_id: 'r1',
+          thread_id: 'thr_1',
+          run_status: 'succeeded',
+          reply: { type: 'text', content: '已执行', data: null },
+        }),
+        { status: 200 },
+      ),
+    )
+    await pending
+    const owner = chat.vm.conversations.find((item) => item.id === 'thr_1')
+    expect(owner?.messages[0]?.reply?.type).toBe('text')
+    expect(owner?.messages[0]?.text).toBe('已执行')
+    expect(chat.vm.conversations.find((item) => item.id === 'thr_2')?.messages).toEqual([])
+    expect(chat.vm.sendingThreadIds.thr_1).toBeUndefined()
     await chat.unmount()
   })
 })

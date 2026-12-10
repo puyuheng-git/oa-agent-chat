@@ -4,8 +4,10 @@ import {
   type SubagentDelta, subagentThinkingText,
   getDevStatus, hasTicket, listMemory, mapThreadMessages, memoryKindLabel, openDevSession, openSession, parseSse, plainText,
   pollSettings, refreshDelayMs, replyDataBlocks, sendMessage, sendMessageStream, splitModelContent,
+  uploadAttachments,
   StreamAbortedError, takeLaunchCode, threadDisplayTitle, wantsDevLogin, welcomeExamples, getThreadMessages,
 } from './api'
+import { withSessionGate } from './session-gate'
 
 describe('streaming', () => {
   it('parseSse 返回完整事件与未结束部分，忽略心跳注释', () => {
@@ -77,6 +79,108 @@ describe('streaming', () => {
       }),
     )
     await expect(sendMessageStream('hi', () => {}, ctrl.signal)).rejects.toBeInstanceOf(StreamAbortedError)
+  })
+
+  it('prepareSession 在 fetch 之前执行，失败时不发请求', async () => {
+    const fn = vi.fn()
+    vi.stubGlobal('fetch', fn)
+    await expect(
+      sendMessageStream('hi', () => {}, undefined, undefined, async () => {
+        throw new Error('switch failed')
+      }),
+    ).rejects.toThrow('switch failed')
+    expect(fn).not.toHaveBeenCalled()
+  })
+
+  it('prepareSession 与 fetch 同闸，响应头到达后放行，不等待读完 SSE', async () => {
+    const order: string[] = []
+    let releaseRead: () => void = () => {}
+    const blocked = new Promise<void>((resolve) => {
+      releaseRead = resolve
+    })
+    const sse =
+      'event: done\ndata: {"run_id":"r1","thread_id":"t","run_status":"succeeded","reply":{"type":"text","content":"ok","data":null}}\n\n'
+    let sent = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        order.push('fetch')
+        return {
+          ok: true,
+          body: {
+            getReader: () => ({
+              read: async () => {
+                if (sent) return { done: true, value: undefined }
+                order.push('read-wait')
+                await blocked
+                sent = true
+                return { done: false, value: new TextEncoder().encode(sse) }
+              },
+            }),
+          },
+        }
+      }),
+    )
+    const pending = sendMessageStream('hi', () => {}, undefined, undefined, async () => {
+      order.push('prepare')
+    })
+    const follower = withSessionGate(async () => {
+      order.push('next')
+    })
+    try {
+      // next 出现时正文读取仍被挡住，说明闸门在响应头之后就放行
+      await vi.waitFor(() => expect(order).toContain('next'))
+      expect(order.indexOf('prepare')).toBeLessThan(order.indexOf('fetch'))
+      expect(order.indexOf('fetch')).toBeLessThan(order.indexOf('next'))
+    } finally {
+      releaseRead()
+      await pending
+      await follower
+    }
+  })
+
+  it('uploadAttachments 的 prepareSession 与上传同闸，响应返回前不放行', async () => {
+    const order: string[] = []
+    let release: (value: Response) => void = () => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            order.push('fetch')
+            release = resolve
+          }),
+      ),
+    )
+    const file = new File(['png'], 'a.png', { type: 'image/png' })
+    const pending = uploadAttachments([file], undefined, async () => {
+      order.push('prepare')
+    })
+    const follower = withSessionGate(async () => {
+      order.push('next')
+    })
+    try {
+      await vi.waitFor(() => expect(order).toContain('fetch'))
+      expect(order.indexOf('prepare')).toBeLessThan(order.indexOf('fetch'))
+      expect(order).not.toContain('next')
+    } finally {
+      release(new Response(JSON.stringify({ files: [] }), { status: 200 }))
+      await pending
+      await follower
+    }
+    expect(order).toEqual(['prepare', 'fetch', 'next'])
+  })
+
+  it('uploadAttachments 的 prepareSession 失败时不发请求', async () => {
+    const fn = vi.fn()
+    vi.stubGlobal('fetch', fn)
+    const file = new File(['x'], 'a.png', { type: 'image/png' })
+    await expect(
+      uploadAttachments([file], undefined, async () => {
+        throw new Error('switch failed')
+      }),
+    ).rejects.toThrow('switch failed')
+    expect(fn).not.toHaveBeenCalled()
   })
 
   it('sendMessageStream 校验失败按普通错误抛出；error 事件也抛出', async () => {
