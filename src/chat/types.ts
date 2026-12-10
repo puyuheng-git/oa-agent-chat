@@ -1,3 +1,4 @@
+import type { InjectionKey } from 'vue'
 import type { Reply } from './api'
 
 /** Agent 运行状态（与后端约定对齐，前端统一展示） */
@@ -60,8 +61,17 @@ export interface ChatMessage {
   attachments?: PendingAttachment[]
   /** 本条用户消息是否附带了 OA 页面快照（气泡展示标记，不渲染 JSON） */
   pageAttached?: boolean
+  /** 附带页面时的菜单路径文案（如「合同管理 / 合同列表」）；历史消息可缺省 */
+  pageAttachLabel?: string
   delivery?: DeliverySummary
 }
+
+export type ConfirmDecision = 'confirm' | 'reject'
+
+/** 确认请求由 App 发起，避免确认卡随会话切换卸载后结果写丢。 */
+export type ConfirmSubmit = (msg: ChatMessage, kind: ConfirmDecision) => Promise<Reply>
+
+export const confirmSubmitKey: InjectionKey<ConfirmSubmit> = Symbol('oa-chat-confirm-submit')
 
 export interface PendingAttachment {
   id: string

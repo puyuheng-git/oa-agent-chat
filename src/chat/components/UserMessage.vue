@@ -99,7 +99,10 @@ onBeforeUnmount(() => {
     </div>
     <div v-else class="bubble">
       <div v-if="message.text" class="text">{{ message.text }}</div>
-      <div v-if="message.pageAttached" class="page-tag">已附带页面</div>
+      <div v-if="message.pageAttached" class="page-tag">
+        <span>已附带页面</span>
+        <span v-if="message.pageAttachLabel" class="page-tag-path">{{ message.pageAttachLabel }}</span>
+      </div>
       <div v-if="message.attachments?.length" class="atts-wrap">
         <template v-for="a in message.attachments" :key="a.id">
           <button
@@ -141,13 +144,22 @@ onBeforeUnmount(() => {
 }
 .page-tag {
   margin-top: 8px;
-  display: inline-block;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   font-size: 11px;
   font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
+  padding: 4px 8px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.2);
   color: #fff;
+}
+.page-tag-path {
+  font-size: 10px;
+  font-weight: 500;
+  opacity: 0.78;
+  word-break: break-all;
 }
 .atts-wrap {
   margin: 8px 0 0;

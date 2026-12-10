@@ -6,6 +6,8 @@ export interface PageInfo {
   capturedAt: string
   /** 内容来源：tabs-panel.selected / frame[name=main] 等 */
   contentSource?: string
+  /** 菜单/面包屑路径，如 ['合同管理', '合同列表'] */
+  menuPath?: string[]
 }
 
 export interface ContentBlock {

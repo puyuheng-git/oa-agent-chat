@@ -3,11 +3,13 @@ import { resolveOaContentDocuments, resolveOverlayRoots, type ContentDocRef } fr
 import { extractVisibleText } from '../extract/ContentExtractor'
 import { extractDialogs } from '../extract/DialogExtractor'
 import { collectInteractiveElements } from '../extract/ElementRecognizer'
+import { extractMenuPath } from '../extract/MenuPathExtractor'
 import { extractTables } from '../extract/TableExtractor'
 import { ElementMapper } from '../mapper/ElementMapper'
 import {
   DEFAULT_BUILD_OPTIONS,
   type BuildOptions,
+  type PageInfo,
   type PageSnapshot,
   type SnapshotDialog,
   type SnapshotElement,
@@ -39,7 +41,7 @@ export function buildPageSnapshot(
   const contentRefs = resolveContentRefs(hostDoc, hostWin)
   const primary = contentRefs[0]
 
-  const page = primary
+  const page: PageInfo = primary
     ? {
         title: primary.title || capturePageInfo(hostDoc).title,
         url: primary.url || capturePageInfo(hostDoc).url,
@@ -47,6 +49,9 @@ export function buildPageSnapshot(
         contentSource: primary.source,
       }
     : { ...capturePageInfo(hostDoc), contentSource: 'host-fallback' }
+
+  const menuPath = extractMenuPath(hostDoc)
+  if (menuPath.length) page.menuPath = menuPath
 
   const elements: SnapshotElement[] = []
   const tables: SnapshotTable[] = []

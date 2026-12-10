@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { WarningFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { decideConfirmation, type ConfirmationPendingData, type Reply } from '../api'
+import { isConfirmationExpired } from '../confirm-expiry'
 import { errorMessage } from '../../shared/http'
 
 const props = defineProps<{
   data: ConfirmationPendingData
   content?: string
+  /** 由 App 发起确认并写回所属会话；未传时卡片自己请求。 */
+  submitDecision?: (kind: 'confirm' | 'reject') => Promise<Reply>
 }>()
 
 const emit = defineEmits<{
@@ -17,6 +20,20 @@ const emit = defineEmits<{
 const loading = ref<'confirm' | 'reject' | null>(null)
 const done = ref<'confirm' | 'reject' | null>(null)
 const showBody = ref(false)
+const nowMs = ref(Date.now())
+let expireTimer: number | undefined
+
+onMounted(() => {
+  expireTimer = window.setInterval(() => {
+    nowMs.value = Date.now()
+  }, 1000)
+})
+onUnmounted(() => {
+  if (expireTimer != null) window.clearInterval(expireTimer)
+})
+
+const expired = computed(() => isConfirmationExpired(props.data.expire_at, nowMs.value))
+const actionsDisabled = computed(() => !!loading.value || expired.value || !!done.value)
 
 const preview = computed(() => props.data.preview || {})
 const isSkill = computed(() => (props.data.confirm_kind || preview.value.kind) === 'skill_pack')
@@ -56,7 +73,7 @@ const doneLabel = computed(() => {
 })
 
 async function act(kind: 'confirm' | 'reject') {
-  if (done.value || loading.value) return
+  if (done.value || loading.value || expired.value) return
   const taskId = props.data.task_id
   const token = props.data.token
   if (!taskId || !token) {
@@ -65,9 +82,12 @@ async function act(kind: 'confirm' | 'reject') {
   }
   loading.value = kind
   try {
-    const result = await decideConfirmation(taskId, token, kind)
+    // 父级接管时，结果在返回前已写入消息所属会话，切走卸载卡片也不会丢
+    const reply = props.submitDecision
+      ? await props.submitDecision(kind)
+      : (await decideConfirmation(taskId, token, kind)).reply
     done.value = kind
-    emit('resolved', result.reply)
+    if (!props.submitDecision) emit('resolved', reply)
     ElMessage.success(kind === 'confirm' ? '已确认' : '已取消')
   } catch (e) {
     ElMessage.error(errorMessage(e))
@@ -108,11 +128,12 @@ async function act(kind: 'confirm' | 'reject') {
       </button>
       <pre v-if="showBody && preview.skill_md" class="md">{{ preview.skill_md }}</pre>
     </template>
+    <p v-if="expired && !done" class="expired-hint">确认已过期，请重新发起请求</p>
     <div v-if="!done" class="acts">
-      <button type="button" class="reject" :disabled="!!loading" @click="act('reject')">
+      <button type="button" class="reject" :disabled="actionsDisabled" @click="act('reject')">
         {{ loading === 'reject' ? '处理中…' : '取消' }}
       </button>
-      <button type="button" class="approve" :disabled="!!loading" @click="act('confirm')">
+      <button type="button" class="approve" :disabled="actionsDisabled" @click="act('confirm')">
         {{ loading === 'confirm' ? '处理中…' : confirmButtonLabel }}
       </button>
     </div>
@@ -197,8 +218,15 @@ async function act(kind: 'confirm' | 'reject') {
   color: #fff;
 }
 .acts button:disabled {
-  opacity: 0.6;
+  opacity: 0.45;
   cursor: not-allowed;
+  filter: grayscale(0.35);
+}
+.expired-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: #b54708;
+  font-weight: 600;
 }
 .result {
   margin-top: 10px;

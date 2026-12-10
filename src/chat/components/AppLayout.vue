@@ -14,6 +14,7 @@ import type {
   NavKey,
   PendingAttachment,
 } from '../types'
+import type { ThreadRunStatus } from '../thread-runs'
 
 defineProps<{
   embedded: boolean
@@ -24,6 +25,9 @@ defineProps<{
   activeNav: NavKey
   conversations: LocalConversation[]
   activeConversationId: string
+  runStatusById?: Record<string, ThreadRunStatus | undefined>
+  threadsLoadingMore?: boolean
+  threadsHasMore?: boolean
   messages: ChatMessage[]
   sending: boolean
   historyLoading?: boolean
@@ -39,6 +43,7 @@ defineProps<{
   memoryOpen: boolean
   pageAgentAvailable?: boolean
   pendingPageAttach?: boolean
+  pageAttachLabel?: string
 }>()
 
 const emit = defineEmits<{
@@ -61,6 +66,7 @@ const emit = defineEmits<{
   'update:memoryOpen': [v: boolean]
   'open-memory': []
   'toggle-page-attach': []
+  'load-more-threads': []
 }>()
 </script>
 
@@ -71,6 +77,9 @@ const emit = defineEmits<{
       :active-nav="activeNav"
       :conversations="conversations"
       :active-conversation-id="activeConversationId"
+      :run-status-by-id="runStatusById"
+      :threads-loading-more="threadsLoadingMore"
+      :threads-has-more="threadsHasMore"
       @update:collapsed="emit('update:sidebarCollapsed', $event)"
       @update:activeNav="emit('update:activeNav', $event)"
       @new-chat="emit('new-chat')"
@@ -78,6 +87,7 @@ const emit = defineEmits<{
       @rename="(id, title) => emit('rename', id, title)"
       @remove="emit('remove', $event)"
       @open-memory="emit('open-memory')"
+      @load-more-threads="emit('load-more-threads')"
     />
 
     <div class="main">
@@ -110,6 +120,7 @@ const emit = defineEmits<{
             :placeholder="placeholder"
             :page-agent-available="pageAgentAvailable"
             :pending-page-attach="pendingPageAttach"
+            :page-attach-label="pageAttachLabel"
             @update:input="emit('update:input', $event)"
             @update:attachments="emit('update:attachments', $event)"
             @send="emit('send')"

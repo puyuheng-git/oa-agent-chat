@@ -3,10 +3,18 @@
 export const OA_MSG_RELAUNCH = 'oa-agent-chat:relaunch'
 export const OA_MSG_RELAUNCH_ACK = 'oa-agent-chat:relaunch-ack'
 export const OA_MSG_BACK = 'oa-agent-chat:back-to-oa'
+/** 有待确认时通知宿主悬浮钮显示提醒（窗口关闭时可见） */
+export const OA_MSG_CONFIRM_REMINDER = 'oa-agent-chat:confirm-reminder'
 
 export function postToOaParent(type: string, payload: Record<string, unknown> = {}): void {
   if (window.parent === window) return
   window.parent.postMessage({ type, ...payload }, '*')
+}
+
+/** 同步待确认数量到 OA 悬浮挂件。 */
+export function notifyConfirmReminder(count: number): void {
+  const n = Math.max(0, Math.floor(Number(count) || 0))
+  postToOaParent(OA_MSG_CONFIRM_REMINDER, { count: n, pending: n > 0 })
 }
 
 let relaunchInFlight: Promise<void> | null = null

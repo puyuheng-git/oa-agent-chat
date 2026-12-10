@@ -13,8 +13,12 @@ import {
   EditPen,
   Delete,
   ArrowDown,
+  Loading,
+  Stamp,
+  CircleClose,
 } from '@element-plus/icons-vue'
 import { formatRelativeTime, threadDisplayTitle } from '../api'
+import { sortConversationsByRunStatus, type ThreadRunStatus } from '../thread-runs'
 import type { LocalConversation, NavKey } from '../types'
 
 const props = defineProps<{
@@ -22,6 +26,9 @@ const props = defineProps<{
   activeNav: NavKey
   conversations: LocalConversation[]
   activeConversationId: string
+  runStatusById?: Record<string, ThreadRunStatus | undefined>
+  threadsLoadingMore?: boolean
+  threadsHasMore?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -32,6 +39,7 @@ const emit = defineEmits<{
   rename: [id: string, title: string]
   remove: [id: string]
   'open-memory': []
+  'load-more-threads': []
 }>()
 
 const query = ref('')
@@ -60,9 +68,17 @@ function onCollapsedNav(key: CollapsedNavKey) {
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
-  if (!q) return props.conversations
-  return props.conversations.filter((c) => threadDisplayTitle(c.title).toLowerCase().includes(q))
+  const base = !q
+    ? props.conversations
+    : props.conversations.filter((c) =>
+        threadDisplayTitle(c.title).toLowerCase().includes(q),
+      )
+  return sortConversationsByRunStatus(base, props.runStatusById ?? {})
 })
+
+function runStatus(id: string): ThreadRunStatus | undefined {
+  return props.runStatusById?.[id]
+}
 
 function channelLabel(ch: string | null | undefined) {
   if (!ch) return ''
@@ -95,6 +111,16 @@ function onRemove(id: string, e: Event) {
 
 function toggleWorkspace() {
   workspaceOpen.value = !workspaceOpen.value
+}
+
+/** 滚近底部时请求下一页；搜索过滤时不触发，避免页码与可见结果错位。 */
+function onConvListScroll(ev: Event) {
+  if (query.value.trim()) return
+  if (!props.threadsHasMore || props.threadsLoadingMore) return
+  const el = ev.target as HTMLElement | null
+  if (!el) return
+  const remain = el.scrollHeight - el.scrollTop - el.clientHeight
+  if (remain <= 72) emit('load-more-threads')
 }
 </script>
 
@@ -130,7 +156,7 @@ function toggleWorkspace() {
     <!-- 历史会话：独占弹性滚动区，不再与底部导航抢高度 -->
     <section v-show="!collapsed" class="conv-zone" aria-label="历史会话">
       <div class="zone-label">历史会话</div>
-      <ul class="conv-list">
+      <ul class="conv-list" @scroll.passive="onConvListScroll">
         <li v-for="c in filtered" :key="c.id" class="conv-li">
           <div
             :class="['conv', { active: c.id === activeConversationId }]"
@@ -149,9 +175,31 @@ function toggleWorkspace() {
             </template>
             <template v-else>
               <div class="conv-main">
-                <el-tooltip :content="threadDisplayTitle(c.title)" placement="right" :show-after="400">
+                <div class="conv-title-row">
                   <span class="conv-title">{{ threadDisplayTitle(c.title) }}</span>
-                </el-tooltip>
+                  <span
+                    v-if="runStatus(c.id) === 'running'"
+                    class="run-badge run-running"
+                    aria-label="任务进行中"
+                  >
+                    <el-icon class="is-loading" :size="14"><Loading /></el-icon>
+                  </span>
+                  <span
+                    v-else-if="runStatus(c.id) === 'waiting_confirm'"
+                    class="run-badge run-confirm"
+                    title="待审批确认"
+                    aria-label="待审批确认"
+                  >
+                    <el-icon :size="14"><Stamp /></el-icon>
+                  </span>
+                  <span
+                    v-else-if="runStatus(c.id) === 'failed'"
+                    class="run-badge run-failed"
+                    aria-label="任务失败"
+                  >
+                    <el-icon :size="13"><CircleClose /></el-icon>
+                  </span>
+                </div>
                 <span v-if="c.lastChannel || c.updatedAt" class="conv-meta">
                   <span v-if="channelLabel(c.lastChannel)">{{ channelLabel(c.lastChannel) }}</span>
                   <span v-if="formatRelativeTime(new Date(c.updatedAt).toISOString())">
@@ -160,10 +208,10 @@ function toggleWorkspace() {
                 </span>
               </div>
               <div class="conv-acts">
-                <button type="button" title="重命名" @click="startRename(c, $event)">
+                <button type="button" aria-label="重命名" @click="startRename(c, $event)">
                   <el-icon :size="14"><EditPen /></el-icon>
                 </button>
-                <button type="button" title="删除" @click="onRemove(c.id, $event)">
+                <button type="button" aria-label="删除" @click="onRemove(c.id, $event)">
                   <el-icon :size="14"><Delete /></el-icon>
                 </button>
               </div>
@@ -172,6 +220,10 @@ function toggleWorkspace() {
         </li>
         <li v-if="!filtered.length" class="empty-hint">
           {{ query.trim() ? '无匹配会话' : '暂无对话记录' }}
+        </li>
+        <li v-else-if="!query.trim() && threadsLoadingMore" class="page-hint">加载中…</li>
+        <li v-else-if="!query.trim() && !threadsHasMore && conversations.length" class="page-hint">
+          没有更多了
         </li>
       </ul>
     </section>
@@ -503,12 +555,67 @@ function toggleWorkspace() {
   flex-direction: column;
   gap: 2px;
 }
+.conv-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
 .conv-title {
+  flex: 1;
+  min-width: 0;
   font-size: 13px;
   line-height: 1.35;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.run-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+.run-running {
+  color: #fff;
+  animation: run-pulse 1.4s ease-in-out infinite;
+}
+.run-confirm {
+  color: #f79009;
+  background: rgba(247, 144, 9, 0.18);
+  opacity: 1;
+  animation: confirm-pulse 1.6s ease-in-out infinite;
+}
+.run-failed {
+  color: #ffb4b0;
+  opacity: 0.95;
+}
+.page-hint {
+  padding: 10px 8px 6px;
+  text-align: center;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+}
+@keyframes confirm-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(247, 144, 9, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(247, 144, 9, 0);
+  }
+}
+@keyframes run-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(232, 247, 255, 0.85);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(232, 247, 255, 0);
+  }
 }
 .conv-meta {
   display: flex;
@@ -775,7 +882,8 @@ function toggleWorkspace() {
   .orb,
   .shine,
   .nav-dot,
-  .brand-text {
+  .brand-text,
+  .run-running {
     animation: none !important;
   }
   .sidebar,

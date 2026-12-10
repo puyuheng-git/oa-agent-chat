@@ -139,4 +139,20 @@ describe('snapshotToModelMarkdown', () => {
     const md = snapshotToModelMarkdown(base, { scope: 'selection' })
     expect(md).toContain('- 范围: 选区')
   })
+
+  it('有 menuPath 时在标题后输出菜单路径行', () => {
+    const snapshot: PageSnapshot = {
+      ...base,
+      page: { ...base.page, menuPath: ['合同管理', '合同列表'] },
+    }
+    const md = snapshotToModelMarkdown(snapshot)
+    expect(md).toContain('- 菜单路径: 合同管理 / 合同列表')
+    expect(md.indexOf('- 标题: 测试页')).toBeGreaterThan(-1)
+    expect(md.indexOf('- 菜单路径:')).toBeGreaterThan(md.indexOf('- 标题:'))
+  })
+
+  it('无 menuPath 时不输出菜单路径行', () => {
+    const md = snapshotToModelMarkdown(base)
+    expect(md).not.toContain('菜单路径')
+  })
 })

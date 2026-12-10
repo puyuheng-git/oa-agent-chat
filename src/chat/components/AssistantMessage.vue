@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { CopyDocument, RefreshRight } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import {
@@ -12,7 +12,7 @@ import { exportArtifact, linkifyExportFilename, parseExportDownloadHref } from '
 import { renderMarkdown, renderMarkdownEnhanced } from '../markdown'
 import { ASSISTANT_AVATAR_ALT, ASSISTANT_AVATAR_URL } from '../../shared/branding'
 import { errorMessage } from '../../shared/http'
-import type { ChatMessage } from '../types'
+import { confirmSubmitKey, type ChatMessage } from '../types'
 import SkillConfirmCard from './SkillConfirmCard.vue'
 import ThinkingBlock from './ThinkingBlock.vue'
 
@@ -86,6 +86,14 @@ async function copy() {
   } catch {
     ElMessage.error('复制失败')
   }
+}
+
+const submitFromApp = inject(confirmSubmitKey, undefined)
+
+function submitDecision(kind: 'confirm' | 'reject') {
+  // 确认请求留在 App：切走卸载本卡片后仍写回原会话
+  if (!submitFromApp) return Promise.reject(new Error('确认未接入'))
+  return submitFromApp(props.message, kind)
 }
 
 function onConfirmResolved(reply: Reply) {
@@ -169,6 +177,7 @@ async function onAnswerClick(e: MouseEvent) {
           v-if="confirmData && !message.streaming"
           :data="confirmData"
           :content="message.reply?.content"
+          :submit-decision="submitFromApp ? submitDecision : undefined"
           @resolved="onConfirmResolved"
         />
 
