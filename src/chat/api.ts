@@ -100,6 +100,8 @@ export interface Reply {
   notice?: string
   /** 多步查询依次调用的 Tool */
   chain?: string[]
+  /** 同轮多条助手消息（说明 + 文件）；展示时主气泡用 content，后续条拆开 */
+  replies?: Reply[]
 }
 
 export function isReplyData(data: Reply['data'] | undefined): data is Exclude<ReplyData, null> {
@@ -132,6 +134,8 @@ export interface MessageResult {
   thread_id: string
   run_status: string
   reply: Reply
+  /** 多条助手消息（模型说明 + 导出文件等）；缺省时仅用 reply */
+  replies?: Reply[]
 }
 
 /** 一次运行进度快照（SSE progress 或 GET .../progress）。 */
@@ -812,6 +816,8 @@ export interface RunResult {
   run_status: string
   done: boolean
   reply: Reply | null
+  /** 与 MessageResult.replies 同义，轮询完成时可能带回 */
+  replies?: Reply[]
 }
 
 /** 转人工后轮询本人运行的结果。 */
