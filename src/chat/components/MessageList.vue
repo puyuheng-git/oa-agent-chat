@@ -43,6 +43,7 @@ watch(
       last?.text,
       last?.thinking,
       last?.thinkingActive,
+      last?.progressLabel,
       subagentKey,
       props.sending,
     ] as const
@@ -98,7 +99,7 @@ defineExpose({ scrollToBottom })
             <img :src="ASSISTANT_AVATAR_URL" :alt="ASSISTANT_AVATAR_ALT" width="28" height="28" />
           </div>
           <div class="dots" aria-label="正在理解"><span /><span /><span /></div>
-          <span class="label">正在理解你的需求…</span>
+          <span class="label">{{ messages[messages.length - 1]?.progressLabel || '正在理解你的需求…' }}</span>
         </div>
       </template>
     </div>

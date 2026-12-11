@@ -1109,6 +1109,15 @@ async function send(text?: string) {
             if (activeConversationId.value !== ownerThread) return
             if (p.run_id) lastRunId.value = p.run_id
             liveAdapter.applyProgress(p)
+            const label = typeof p.current_label === 'string' ? p.current_label.trim() : ''
+            if (label) {
+              patchMessagesForThread(ownerThread, (list) => {
+                const m = list.find((x) => x.id === liveId)
+                if (!m || !m.streaming) return
+                m.progressLabel = label
+                if (p.run_id) m.runId = p.run_id
+              })
+            }
           },
         },
         signal,
@@ -1137,6 +1146,7 @@ async function send(text?: string) {
           reply: r.reply,
           runId: r.run_id,
           streaming: false,
+          progressLabel: undefined,
         })
         settleSubagentThinking(m)
       })
@@ -1161,6 +1171,7 @@ async function send(text?: string) {
           if (m) {
             m.streaming = false
             m.thinkingActive = false
+            m.progressLabel = undefined
             settleSubagentThinking(m)
             if (!m.text && !m.thinking) m.text = '已停止生成'
             m.reply = { type: 'text', content: m.text, data: null }
@@ -1182,6 +1193,7 @@ async function send(text?: string) {
             reply: { type: 'error', content: errorMessage(e), data: null },
             streaming: false,
             thinkingActive: false,
+            progressLabel: undefined,
           })
           settleSubagentThinking(m)
         }
