@@ -218,6 +218,16 @@ function onAnswerDblClick(e: MouseEvent) {
           :streaming="!!message.streaming"
         />
 
+        <div
+          v-if="message.streaming && message.progressLabel"
+          class="progress-strip"
+          role="status"
+          aria-live="polite"
+        >
+          <span class="progress-dot" aria-hidden="true" />
+          <span class="progress-text">{{ message.progressLabel }}</span>
+        </div>
+
         <div v-if="showAnswer && !isConfirmPending" class="text md-body">
           <div class="md" v-html="answerHtml" @click="onAnswerClick" @dblclick="onAnswerDblClick" /><span
             v-if="message.streaming && !message.thinkingActive"
@@ -286,6 +296,41 @@ function onAnswerDblClick(e: MouseEvent) {
 }
 .content {
   color: var(--ds-title);
+}
+.progress-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--ds-brand-mist, rgba(37, 99, 235, 0.08));
+  color: var(--ds-brand-deep, #1d4ed8);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.progress-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ds-brand, #2563eb);
+  flex-shrink: 0;
+  animation: progress-pulse 1.2s ease-in-out infinite;
+}
+.progress-text {
+  min-width: 0;
+  word-break: break-word;
+}
+@keyframes progress-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 .content.error {
   color: var(--ds-danger);
