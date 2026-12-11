@@ -294,6 +294,36 @@ function rememberExport(reply: Parameters<typeof exportArtifact>[0], ownerThread
   if (!task.artifacts.some((a) => a.exportTicket === file.exportTicket)) task.artifacts.push(file)
 }
 
+/** 主 reply 之外的后续助手消息（如导出文件卡）追加到会话。 */
+function appendFollowupReplies(
+  ownerThread: string,
+  replies: Reply[] | undefined | null,
+  primary: Reply,
+  runId?: string,
+) {
+  const list = Array.isArray(replies) && replies.length ? replies : primary.replies
+  const items = Array.isArray(list) ? list : []
+  const rest = items.length > 1 ? items.slice(1) : []
+  if (!rest.length) return
+  patchMessagesForThread(ownerThread, (msgs) => {
+    for (const item of rest) {
+      if (!item || typeof item !== 'object') continue
+      const display = assistantDisplayFields(item.content || '')
+      msgs.push({
+        id: uid('msg'),
+        role: 'assistant',
+        text: display.text || item.content || '',
+        thinking: display.thinking,
+        thinkingActive: false,
+        reply: item,
+        runId,
+        createdAt: Date.now(),
+      })
+      rememberExport(item, ownerThread)
+    }
+  })
+}
+
 function convFromThread(t: ChatThreadItem): LocalConversation {
   const raw = (t.title ?? '').trim()
   return {
@@ -857,6 +887,7 @@ function pollRun(msg: ChatMessage, ownerThread: string, startedAt = Date.now()) 
         const progressRunId = r.run_id || msg.runId!
         void syncLiveRunProgress(progressRunId, r.run_status || 'completed', ownerThread)
         rememberExport(r.reply, ownerThread)
+        appendFollowupReplies(ownerThread, r.replies, r.reply, progressRunId)
         if (shouldMarkRunAttention(r.reply)) {
           noteRunFinished(ownerThread, r.reply!.type !== 'error')
         }
@@ -1111,6 +1142,7 @@ async function send(text?: string) {
       })
       await syncLiveRunProgress(r.run_id, r.run_status, ownerThread)
       rememberExport(r.reply, ownerThread)
+      appendFollowupReplies(ownerThread, r.replies, r.reply, r.run_id)
       if (r.reply.type === 'pending') {
         const ownerConv = conversations.value.find((c) => c.id === ownerThread)
         const last = ownerConv?.messages.find((item) => item.id === liveId)
