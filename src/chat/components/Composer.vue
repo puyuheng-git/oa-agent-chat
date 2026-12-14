@@ -129,8 +129,8 @@ function removeAtt(id: string) {
       <AttachmentList :items="attachments" :uploading="sending" @remove="removeAtt" />
       <p v-if="attachHint" class="attach-status">{{ attachHint }}</p>
       <p v-if="pendingPageAttach" class="page-attach-status">
-        将附带：{{ pageAttachLabel || '当前 OA 页面' }}
-        <button type="button" class="cancel-page" @click="emit('toggle-page-attach')">取消</button>
+        <span>下次发送将附带页面：{{ pageAttachLabel || '当前 OA 页面' }}</span>
+        <button type="button" class="cancel-page" @click="emit('toggle-page-attach')">取消附带</button>
       </p>
       <div :class="['box', { focused, sending }]">
         <el-input
@@ -149,7 +149,7 @@ function removeAtt(id: string) {
         />
         <div class="toolbar">
           <div class="left">
-            <button type="button" class="tool-btn" @click="pickFiles">
+            <button type="button" class="tool-btn" aria-label="添加附件" @click="pickFiles">
               <el-icon :size="16"><Paperclip /></el-icon>
               <span>附件</span>
             </button>
@@ -157,6 +157,8 @@ function removeAtt(id: string) {
               v-if="pageAgentAvailable"
               type="button"
               :class="['tool-btn', { active: pendingPageAttach }]"
+              :aria-pressed="pendingPageAttach"
+              aria-label="附带当前 OA 页面"
               @click="emit('toggle-page-attach')"
             >
               <el-icon :size="16"><Monitor /></el-icon>
@@ -165,31 +167,35 @@ function removeAtt(id: string) {
             <input ref="fileInput" type="file" multiple class="hidden" :accept="ACCEPT" @change="onFiles" />
           </div>
           <div class="right">
-            <el-tooltip v-if="sending" content="停止接收本次回复（服务端任务可能仍在运行）" placement="top">
-              <button type="button" class="stop-btn" @click="emit('stop')">
-                <el-icon><VideoPause /></el-icon>
-                停止生成
-              </button>
-            </el-tooltip>
-            <el-tooltip
-              :content="canSend ? '发送消息' : sending ? '正在生成中' : '请输入内容或添加附件'"
-              placement="top"
+            <button
+              v-if="sending"
+              type="button"
+              class="stop-btn"
+              aria-label="停止显示本次回复"
+              @click="emit('stop')"
             >
-              <button
-                type="button"
-                class="send-btn"
-                :disabled="!canSend"
-                :aria-disabled="!canSend"
-                @click="emit('send')"
-              >
-                <el-icon><Promotion /></el-icon>
-                发送
-              </button>
-            </el-tooltip>
+              <el-icon><VideoPause /></el-icon>
+              停止显示
+            </button>
+            <button
+              type="button"
+              class="send-btn"
+              :disabled="!canSend"
+              :aria-disabled="!canSend"
+              aria-label="发送消息"
+              @click="emit('send')"
+            >
+              <el-icon><Promotion /></el-icon>
+              发送
+            </button>
           </div>
         </div>
       </div>
-      <p class="hint">内容仅基于你的员工身份与权限；敏感操作需独立审批。</p>
+      <p v-if="sending" class="hint">点「停止显示」可结束本页展示；后台若仍在跑，完成后会写入本会话。</p>
+      <p v-else-if="pageAgentAvailable && !pendingPageAttach" class="hint">
+        可点「当前页」附带正在看的 OA 页面。内容仅基于你的员工身份与权限；敏感操作需独立审批。
+      </p>
+      <p v-else class="hint">内容仅基于你的员工身份与权限；敏感操作需独立审批。</p>
     </div>
   </div>
 </template>

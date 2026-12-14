@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { CopyDocument, RefreshRight } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import {
@@ -18,7 +18,6 @@ import { renderMarkdown, renderMarkdownEnhanced } from '../markdown'
 import { ASSISTANT_AVATAR_ALT, ASSISTANT_AVATAR_URL } from '../../shared/branding'
 import { errorMessage } from '../../shared/http'
 import {
-  inferPreviewKind,
   previewFromArtifact,
   type PreviewFile,
 } from '../preview-file'
@@ -73,16 +72,6 @@ const answerHtml = ref('')
 const lightboxSrc = ref('')
 /** 过期的增强结果不能盖住更新的正文。 */
 let renderSeq = 0
-/** 导出链接单击延迟下载，双击可取消并改为预览。 */
-let exportClickTimer: ReturnType<typeof setTimeout> | null = null
-
-onBeforeUnmount(() => {
-  if (exportClickTimer) {
-    clearTimeout(exportClickTimer)
-    exportClickTimer = null
-  }
-})
-
 watch(
   () =>
     [answerText.value, props.message.streaming, exportFile.value?.exportTicket, exportFile.value?.name] as const,
@@ -97,8 +86,12 @@ watch(
       answerHtml.value = ''
       return
     }
-    // 有导出票据时，把加粗文件名改成可点链接（替代已移除的交付卡下载按钮）
-    const linked = ticket ? linkifyExportFilename(raw, name || '', ticket) : raw
+    // 已有导出文件卡时不再把文件名链成化，避免「链接 vs 卡片」双通道
+    const linked = exportFile.value
+      ? raw
+      : ticket
+        ? linkifyExportFilename(raw, name || '', ticket)
+        : raw
     // 流式中只走同步基础 Markdown，避免半截公式/图把界面卡住
     if (streaming) {
       answerHtml.value = renderMarkdown(linked)
@@ -172,46 +165,13 @@ async function onAnswerClick(e: MouseEvent) {
   const parsed = parseExportDownloadHref(a.getAttribute('href') || '')
   if (!parsed) return
   e.preventDefault()
+  // 历史正文里的导出链：单击下载；有文件卡时优先用卡片上的预览/下载
   const name = exportFile.value?.name || a.textContent?.trim() || '导出'
-  if (exportClickTimer) clearTimeout(exportClickTimer)
-  exportClickTimer = setTimeout(() => {
-    exportClickTimer = null
-    void (async () => {
-      try {
-        await downloadExportFile(parsed.ticket, name)
-      } catch (err) {
-        ElMessage.error(errorMessage(err))
-      }
-    })()
-  }, 250)
-}
-
-function onAnswerDblClick(e: MouseEvent) {
-  const el = e.target
-  if (!(el instanceof Element)) return
-  const a = el.closest('a')
-  if (!a) return
-  const parsed = parseExportDownloadHref(a.getAttribute('href') || '')
-  if (!parsed) return
-  e.preventDefault()
-  if (exportClickTimer) {
-    clearTimeout(exportClickTimer)
-    exportClickTimer = null
+  try {
+    await downloadExportFile(parsed.ticket, name)
+  } catch (err) {
+    ElMessage.error(errorMessage(err))
   }
-  const name = exportFile.value?.name || a.textContent?.trim() || '导出'
-  const art = exportFile.value
-  const preview =
-    art && art.exportTicket === parsed.ticket
-      ? previewFromArtifact(art)
-      : {
-          id: parsed.ticket,
-          name,
-          kind: inferPreviewKind(name),
-          source: 'export' as const,
-          exportTicket: parsed.ticket,
-          downloadVia: 'export' as const,
-        }
-  emit('preview-file', preview)
 }
 
 function onExportPreview(file: ArtifactFile) {
@@ -264,7 +224,7 @@ async function onExportDownload(file: ArtifactFile) {
         </div>
 
         <div v-if="showAnswer && !isConfirmPending" class="text md-body">
-          <div class="md" v-html="answerHtml" @click="onAnswerClick" @dblclick="onAnswerDblClick" /><span
+          <div class="md" v-html="answerHtml" @click="onAnswerClick" /><span
             v-if="message.streaming && !message.thinkingActive"
             class="cursor"
           >▍</span>
@@ -296,9 +256,9 @@ async function onExportDownload(file: ArtifactFile) {
           <el-icon><CopyDocument /></el-icon>
           <span>复制</span>
         </button>
-        <button type="button" title="基于此重新提问" @click="emit('regenerate')">
+        <button type="button" title="用同一问题再生成一次回答" @click="emit('regenerate')">
           <el-icon><RefreshRight /></el-icon>
-          <span>重新提问</span>
+          <span>换种方式再答</span>
         </button>
       </div>
     </div>

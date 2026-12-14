@@ -1136,7 +1136,7 @@ async function send(text?: string) {
             m.thinkingActive = false
             m.progressLabel = undefined
             settleSubagentThinking(m)
-            if (!m.text && !m.thinking) m.text = '已停止生成'
+            if (!m.text && !m.thinking) m.text = '已停止显示'
             m.reply = { type: 'text', content: m.text, data: null }
           }
         })
@@ -1344,12 +1344,12 @@ function onNav(key: NavKey) {
   activeNav.value = key
   if (key === 'tasks') {
     inspectorOpen.value = true
-    ElMessage.info('AI 任务详情见右侧任务检查器')
+    railMode.value = 'task'
+    ElMessage.info('任务进度、工具与文件见右侧「任务进度」')
   } else if (key === 'documents' || key === 'conversations' || key === 'workspace') {
-    // documents / conversations / 工作空间 已有完整面板
-  } else {
-    ElMessage.info('该模块接口尚未接入，当前为导航占位')
+    // documents / conversations / Skill 管理 已有完整面板
   }
+  // knowledge 等占位页由 AppLayout 展示说明，不再弹 Toast
 }
 
 async function onApprove(id: string) {

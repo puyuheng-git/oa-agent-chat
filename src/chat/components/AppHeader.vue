@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Menu, Monitor, Fold, Notebook } from '@element-plus/icons-vue'
+import { Menu, Monitor, Fold } from '@element-plus/icons-vue'
 
 defineProps<{
   displayName: string
@@ -28,21 +28,17 @@ const emit = defineEmits<{
       </div>
     </div>
     <div class="right">
-      <button type="button" class="ghost-btn" title="我的记忆" @click="emit('open-memory')">
-        <el-icon :size="16"><Notebook /></el-icon>
-        <span>我的记忆</span>
-      </button>
       <button
         type="button"
         class="ghost-btn"
-        :title="inspectorOpen ? '收起任务面板' : '打开任务面板'"
+        :title="inspectorOpen ? '收起任务进度' : '查看任务进度、工具与生成文件'"
         @click="emit('toggle-inspector')"
       >
         <el-icon :size="16">
           <Fold v-if="inspectorOpen" />
           <Monitor v-else />
         </el-icon>
-        <span>{{ inspectorOpen ? '收起任务' : '任务面板' }}</span>
+        <span>{{ inspectorOpen ? '收起进度' : '任务进度' }}</span>
       </button>
       <div class="user" :title="displayName">
         <span class="avatar">{{ (displayName || '用').slice(0, 1) }}</span>

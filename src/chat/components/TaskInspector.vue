@@ -74,7 +74,7 @@ async function onDownload(file: ArtifactFile) {
     <div class="head">
       <div class="title">
         <el-icon><Monitor /></el-icon>
-        <span>任务检查器</span>
+        <span>任务进度</span>
       </div>
       <button type="button" class="close" aria-label="关闭" @click="emit('update:open', false)">
         <el-icon><Close /></el-icon>
@@ -88,7 +88,7 @@ async function onDownload(file: ArtifactFile) {
         <EmptyState
           v-else
           title="暂无运行任务"
-          description="发送消息后，将在此展示任务状态与进度。未接入细粒度 Agent 事件时可能仅有顶层状态。"
+          description="发送消息后，工具调用与生成文件会出现在这里。"
         />
       </section>
 

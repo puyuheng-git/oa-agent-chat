@@ -153,7 +153,7 @@ async function onPreviewDownload() {
             @click="emit('update:mode', 'task')"
           >
             <el-icon><Monitor /></el-icon>
-            任务检查器
+            任务进度
           </button>
           <button
             type="button"
@@ -174,9 +174,9 @@ async function onPreviewDownload() {
             class="rail-chrome-file"
             :title="previewFile.name"
           >{{ previewFile.name }}</span>
-          <span v-else class="rail-chrome-hint">未选择文件</span>
+          <span v-else class="rail-chrome-hint">在对话中点「预览」打开文件</span>
         </template>
-        <span v-else class="rail-chrome-title">任务检查器</span>
+        <span v-else class="rail-chrome-title">任务进度</span>
       </div>
 
       <button
