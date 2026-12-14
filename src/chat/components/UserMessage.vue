@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Document } from '@element-plus/icons-vue'
+import { Document, Download, View } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { downloadOwnedFile, fetchOwnedFileBlob, isImageAttachment } from '../api'
 import { errorMessage } from '../../shared/http'
@@ -12,7 +12,6 @@ const emit = defineEmits<{ 'preview-file': [f: PreviewFile] }>()
 
 const previewUrls = ref<Record<string, string>>({})
 let previewLoadSeq = 0
-let downloadClickTimer: ReturnType<typeof setTimeout> | null = null
 
 function sizeLabel(n: number) {
   if (!n) return ''
@@ -71,25 +70,6 @@ function onPreviewAttachment(a: PendingAttachment) {
   emit('preview-file', previewFromAttachment(a))
 }
 
-function onAttachmentClick(a: PendingAttachment) {
-  if (!a.id) return
-  if (downloadClickTimer) clearTimeout(downloadClickTimer)
-  const attachment = a
-  downloadClickTimer = setTimeout(() => {
-    downloadClickTimer = null
-    void onDownload(attachment)
-  }, 250)
-}
-
-function onAttachmentDblClick(a: PendingAttachment) {
-  if (!a.id) return
-  if (downloadClickTimer) {
-    clearTimeout(downloadClickTimer)
-    downloadClickTimer = null
-  }
-  onPreviewAttachment(a)
-}
-
 watch(
   () =>
     (props.message.attachments || [])
@@ -105,10 +85,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  if (downloadClickTimer) {
-    clearTimeout(downloadClickTimer)
-    downloadClickTimer = null
-  }
   previewLoadSeq += 1
   revokeOwned(previewUrls.value)
   previewUrls.value = {}
@@ -118,32 +94,34 @@ onBeforeUnmount(() => {
 <template>
   <div class="row user">
     <div v-if="message.attachments?.length && !message.text" class="atts-only">
-      <template v-for="a in message.attachments" :key="a.id">
+      <div v-for="a in message.attachments" :key="a.id" class="att-chip">
         <button
           v-if="previewUrls[a.id]"
           type="button"
           class="img-card"
-          :title="`下载 ${a.name}`"
-          @click="onAttachmentClick(a)"
-          @dblclick.prevent="onAttachmentDblClick(a)"
+          :title="`预览 ${a.name}`"
+          @click="onPreviewAttachment(a)"
         >
           <img :src="previewUrls[a.id]" :alt="a.name" class="shot" />
         </button>
-        <button
-          v-else
-          type="button"
-          class="att-card"
-          :title="`下载 ${a.name}`"
-          @click="onAttachmentClick(a)"
-          @dblclick.prevent="onAttachmentDblClick(a)"
-        >
+        <div v-else class="att-card" :title="a.name">
           <el-icon class="ico"><Document /></el-icon>
           <span class="meta">
             <span class="name">{{ a.name }}</span>
             <span v-if="a.size" class="size">{{ sizeLabel(a.size) }}</span>
           </span>
-        </button>
-      </template>
+        </div>
+        <div class="chip-acts">
+          <button type="button" class="chip-btn" title="预览" @click="onPreviewAttachment(a)">
+            <el-icon><View /></el-icon>
+            <span>预览</span>
+          </button>
+          <button type="button" class="chip-btn primary" title="下载" @click="onDownload(a)">
+            <el-icon><Download /></el-icon>
+            <span>下载</span>
+          </button>
+        </div>
+      </div>
     </div>
     <div v-else class="bubble">
       <div v-if="message.text" class="text">{{ message.text }}</div>
@@ -152,27 +130,26 @@ onBeforeUnmount(() => {
         <span v-if="message.pageAttachLabel" class="page-tag-path">{{ message.pageAttachLabel }}</span>
       </div>
       <div v-if="message.attachments?.length" class="atts-wrap">
-        <template v-for="a in message.attachments" :key="a.id">
+        <div v-for="a in message.attachments" :key="a.id" class="att-inline">
           <button
             v-if="previewUrls[a.id]"
             type="button"
             class="img-inline"
-            :title="a.name"
-            @click="onAttachmentClick(a)"
-            @dblclick.prevent="onAttachmentDblClick(a)"
+            :title="`预览 ${a.name}`"
+            @click="onPreviewAttachment(a)"
           >
             <img :src="previewUrls[a.id]" :alt="a.name" />
           </button>
-          <button
-            v-else
-            type="button"
-            class="att-link"
-            @click="onAttachmentClick(a)"
-            @dblclick.prevent="onAttachmentDblClick(a)"
-          >
-            {{ a.name }}
-          </button>
-        </template>
+          <span v-else class="att-name" :title="a.name">{{ a.name }}</span>
+          <div class="inline-acts">
+            <button type="button" class="chip-btn light" title="预览" @click="onPreviewAttachment(a)">
+              <el-icon><View /></el-icon>
+            </button>
+            <button type="button" class="chip-btn light" title="下载" @click="onDownload(a)">
+              <el-icon><Download /></el-icon>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -223,67 +200,133 @@ onBeforeUnmount(() => {
   padding: 8px 0 0;
   border-top: 1px solid rgba(255, 255, 255, 0.22);
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 8px;
 }
-.att-link {
-  border: none;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  padding: 0;
+.att-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.att-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
   text-decoration: underline;
   text-underline-offset: 2px;
-  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inline-acts {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
 }
 .atts-only {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
   justify-content: flex-end;
   max-width: min(88%, 760px);
+}
+.att-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 260px;
+  padding: 8px;
+  border: 1px solid var(--ds-line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(23, 43, 77, 0.06);
 }
 .att-card {
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: 240px;
-  padding: 8px 12px;
-  border: 1px solid var(--ds-line);
-  border-radius: 10px;
-  background: #fff;
+  min-width: 0;
   color: var(--ds-title);
-  cursor: pointer;
   text-align: left;
-  box-shadow: 0 1px 2px rgba(23, 43, 77, 0.06);
 }
-.att-card:hover {
-  border-color: var(--ds-brand);
-  color: var(--ds-brand);
+.img-card {
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 8px;
+  overflow: hidden;
+  display: block;
 }
-.img-card,
+.img-card .shot,
+.img-inline img {
+  display: block;
+  max-width: min(240px, 70vw);
+  max-height: 180px;
+  object-fit: contain;
+  background: #fff;
+}
 .img-inline {
   border: none;
   padding: 0;
   background: transparent;
   cursor: pointer;
-  border-radius: 10px;
+  border-radius: 8px;
   overflow: hidden;
   display: block;
-  box-shadow: 0 1px 4px rgba(23, 43, 77, 0.12);
-}
-.img-card .shot,
-.img-inline img {
-  display: block;
-  max-width: min(280px, 70vw);
-  max-height: 220px;
-  object-fit: contain;
-  background: #fff;
+  flex-shrink: 0;
 }
 .img-inline img {
-  max-width: min(220px, 60vw);
-  max-height: 160px;
+  max-width: min(160px, 50vw);
+  max-height: 120px;
   border-radius: 8px;
+}
+.chip-acts {
+  display: flex;
+  gap: 6px;
+}
+.chip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--ds-line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ds-body);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chip-btn:hover {
+  border-color: rgba(0, 138, 231, 0.35);
+  color: var(--ds-brand);
+  background: var(--ds-brand-soft);
+}
+.chip-btn.primary {
+  background: var(--ds-brand);
+  border-color: var(--ds-brand);
+  color: #fff;
+}
+.chip-btn.primary:hover {
+  background: var(--ds-brand-hover);
+  border-color: var(--ds-brand-hover);
+  color: #fff;
+}
+.chip-btn.light {
+  width: 28px;
+  padding: 0;
+  border-color: rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+.chip-btn.light:hover {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.55);
+  color: #fff;
 }
 .ico {
   flex-shrink: 0;

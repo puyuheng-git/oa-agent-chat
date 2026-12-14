@@ -112,6 +112,13 @@ const emit = defineEmits<{
       <div class="workspace">
         <DocumentsPanel v-if="activeNav === 'documents'" :active="activeNav === 'documents'" />
         <SkillsPanel v-else-if="activeNav === 'workspace'" :active="activeNav === 'workspace'" />
+        <section v-else-if="activeNav === 'knowledge'" class="nav-placeholder">
+          <h2>企业知识库</h2>
+          <p>功能开发中，暂未上线。上线后可在此检索制度、资料等企业知识。</p>
+          <button type="button" class="back-chat" @click="emit('update:activeNav', 'conversations')">
+            返回对话
+          </button>
+        </section>
         <template v-else>
           <ChatPanel
             :messages="messages"
@@ -183,6 +190,47 @@ const emit = defineEmits<{
   flex-direction: column;
   height: 100%;
   animation: main-in 0.38s var(--ds-ease) both;
+}
+.nav-placeholder {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px 24px;
+  text-align: center;
+  background: var(--ds-page);
+}
+.nav-placeholder h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  color: var(--ds-title);
+}
+.nav-placeholder p {
+  margin: 0;
+  max-width: 28em;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ds-muted);
+}
+.back-chat {
+  margin-top: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--ds-line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ds-brand);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.back-chat:hover {
+  border-color: rgba(0, 138, 231, 0.35);
+  background: var(--ds-brand-soft);
 }
 .workspace {
   flex: 1;

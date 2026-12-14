@@ -27,7 +27,7 @@ const props = withDefaults(
     /** 隐藏面板内文件名/下载顶栏（由外层 chrome 或列表承担） */
     hideHeader?: boolean
   }>(),
-  { emptyHint: '双击文件以预览', hideHeader: false },
+  { emptyHint: '在对话或文档列表中点「预览」打开文件', hideHeader: false },
 )
 
 const loading = ref(false)

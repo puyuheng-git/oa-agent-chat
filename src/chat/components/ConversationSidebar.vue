@@ -53,8 +53,8 @@ const renameDraft = ref('')
 const workspaceOpen = ref(false)
 
 const workspaceItems: { key: NavKey; label: string; icon: unknown }[] = [
-  { key: 'workspace', label: 'Skill管理', icon: OfficeBuilding },
-  { key: 'tasks', label: 'AI 任务', icon: List },
+  { key: 'workspace', label: 'Skill 管理', icon: OfficeBuilding },
+  { key: 'tasks', label: '任务进度', icon: List },
   { key: 'documents', label: '文档中心', icon: Document },
   { key: 'knowledge', label: '企业知识库', icon: Collection },
 ]
@@ -306,7 +306,12 @@ function onConvListScroll(ev: Event) {
                 <span>{{ item.label }}</span>
                 <span v-if="activeNav === item.key" class="nav-dot" aria-hidden="true" />
               </button>
-              <button type="button" class="nav-item" title="我的记忆" @click="emit('open-memory')">
+              <button
+                type="button"
+                class="nav-item"
+                title="查看助手记住的偏好与备注"
+                @click="emit('open-memory')"
+              >
                 <el-icon :size="18"><Notebook /></el-icon>
                 <span>我的记忆</span>
               </button>

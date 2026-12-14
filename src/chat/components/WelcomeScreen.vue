@@ -32,9 +32,10 @@ const emit = defineEmits<{
         <template v-else-if="!chatEnabled">暂无可用能力，请联系管理员</template>
         。
       </p>
-      <div v-if="skillNames.length" class="skills">
-        <span v-for="n in skillNames" :key="n" class="skill">{{ n }}</span>
+      <div v-if="skillNames.length" class="skills" aria-label="可用能力标签">
+        <span v-for="n in skillNames" :key="n" class="skill" :title="`可用能力：${n}`">{{ n }}</span>
       </div>
+      <p v-if="skillNames.length" class="skills-hint">上方为能力标签，可直接提问或点下方示例开始</p>
     </div>
 
     <div v-if="examples.length" class="examples">
@@ -109,6 +110,11 @@ const emit = defineEmits<{
   color: var(--ds-brand);
   font-size: 12px;
   font-weight: 600;
+}
+.skills-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ds-muted);
 }
 .examples {
   display: grid;
