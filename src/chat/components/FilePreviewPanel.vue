@@ -21,8 +21,13 @@ import {
 import { ApiError, errorMessage } from '../../shared/http'
 
 const props = withDefaults(
-  defineProps<{ file: PreviewFile | null; emptyHint?: string }>(),
-  { emptyHint: '双击文件以预览' },
+  defineProps<{
+    file: PreviewFile | null
+    emptyHint?: string
+    /** 隐藏面板内文件名/下载顶栏（由外层 chrome 或列表承担） */
+    hideHeader?: boolean
+  }>(),
+  { emptyHint: '双击文件以预览', hideHeader: false },
 )
 
 const loading = ref(false)
@@ -182,11 +187,13 @@ async function onDownload() {
     ElMessage.error(errorMessage(e))
   }
 }
+
+defineExpose({ download: onDownload })
 </script>
 
 <template>
   <div class="preview-panel">
-    <header v-if="file" class="head">
+    <header v-if="file && !hideHeader" class="head">
       <div class="titles">
         <h3 class="name" :title="file.name">{{ file.name }}</h3>
         <p class="meta">

@@ -16,6 +16,36 @@ export function linkifyExportFilename(content: string, filename: string, ticket:
   return content.split(bold).join(`[${name}](${href})`)
 }
 
+/**
+ * 去掉历史里「已生成文件 xxx，可下载。」一类套话（前端已有文件卡）。
+ * 若正文只剩套话则返回空串。
+ */
+export function stripExportBoilerplate(content: string, filename?: string): string {
+  const raw = (content || '').trim()
+  if (!raw) return ''
+  const name = (filename || '').trim()
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const patterns = [
+    name
+      ? new RegExp(
+          `^已生成文件\\s*(?:\\*\\*)?${escaped}(?:\\*\\*)?\\s*[，,]?\\s*可下载。?$`,
+          'i',
+        )
+      : /^已生成文件\s*(?:\*\*)?.+?(?:\*\*)?\s*[，,]?\s*可下载。?$/i,
+    name
+      ? new RegExp(
+          `^已为你生成文件[：:]?\\s*(?:\\*\\*)?${escaped}(?:\\*\\*)?\\s*[，,]?\\s*可在下方下载。?$`,
+          'i',
+        )
+      : /^已为你生成文件[：:].+?[，,]?\s*可在下方下载。?$/i,
+    /^文件已生成[，,]?\s*可在下方下载。?$/i,
+  ]
+  for (const re of patterns) {
+    if (re.test(raw)) return ''
+  }
+  return content
+}
+
 /** 解析回答内导出下载锚点；非本协议返回 null。 */
 export function parseExportDownloadHref(href: string): { ticket: string } | null {
   const raw = (href || '').trim()

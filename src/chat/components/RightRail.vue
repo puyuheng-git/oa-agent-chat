@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import { onUnmounted, ref } from 'vue'
-import { Close, Fold, Expand, Monitor, Document } from '@element-plus/icons-vue'
+import { Close, Fold, Expand, Monitor, Document, Download } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import {
+  downloadDocumentFile,
+  downloadExportFile,
+  downloadOwnedFile,
+} from '../api'
+import { errorMessage } from '../../shared/http'
 import TaskInspector from './TaskInspector.vue'
 import FilePreviewPanel from './FilePreviewPanel.vue'
 import type { AgentTask } from '../types'
 import type { PreviewFile } from '../preview-file'
 
-defineProps<{
+const props = defineProps<{
   open: boolean
   mode: 'task' | 'preview'
   task: AgentTask | null
@@ -89,6 +96,27 @@ function startResize(ev: PointerEvent) {
 onUnmounted(() => {
   stopResize()
 })
+
+async function onPreviewDownload() {
+  const f = props.previewFile
+  if (!f) return
+  try {
+    const via = f.downloadVia
+    if (via === 'export' && f.exportTicket) {
+      await downloadExportFile(f.exportTicket, f.name)
+    } else if (via === 'owned' && f.fileId) {
+      await downloadOwnedFile(f.fileId, f.name)
+    } else if (via === 'document' && f.fileId) {
+      await downloadDocumentFile(f.fileId, f.name)
+    } else if (f.exportTicket) {
+      await downloadExportFile(f.exportTicket, f.name)
+    } else {
+      ElMessage.info('暂无下载地址')
+    }
+  } catch (e) {
+    ElMessage.error(errorMessage(e))
+  }
+}
 </script>
 
 <template>
@@ -137,7 +165,30 @@ onUnmounted(() => {
           </button>
         </div>
       </div>
-      <span class="rail-chrome-title">{{ mode === 'preview' ? '文件预览' : '任务检查器' }}</span>
+
+      <div class="rail-chrome-main">
+        <template v-if="mode === 'preview'">
+          <span class="rail-chrome-tag">文件预览</span>
+          <span
+            v-if="previewFile"
+            class="rail-chrome-file"
+            :title="previewFile.name"
+          >{{ previewFile.name }}</span>
+          <span v-else class="rail-chrome-hint">未选择文件</span>
+        </template>
+        <span v-else class="rail-chrome-title">任务检查器</span>
+      </div>
+
+      <button
+        v-if="mode === 'preview' && previewFile"
+        type="button"
+        class="rail-chrome-dl"
+        title="下载"
+        @click="onPreviewDownload"
+      >
+        <el-icon><Download /></el-icon>
+        <span>下载</span>
+      </button>
       <button
         type="button"
         class="rail-chrome-close"
@@ -159,7 +210,12 @@ onUnmounted(() => {
       @reject="emit('reject', $event)"
       @preview-file="emit('preview-file', $event)"
     />
-    <FilePreviewPanel v-show="mode === 'preview'" class="pane" :file="previewFile" />
+    <FilePreviewPanel
+      v-show="mode === 'preview'"
+      class="pane"
+      :file="previewFile"
+      hide-header
+    />
   </aside>
 </template>
 
@@ -214,17 +270,22 @@ onUnmounted(() => {
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   flex-shrink: 0;
   height: 44px;
-  padding: 0 12px 0 48px;
+  padding: 0 8px 0 48px;
   border-bottom: 1px solid var(--ds-line);
   background: #fff;
   z-index: 4;
 }
-.rail-chrome-title {
+.rail-chrome-main {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rail-chrome-title {
   min-width: 0;
   font-size: 13px;
   font-weight: 650;
@@ -232,6 +293,51 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.rail-chrome-tag {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ds-muted);
+  letter-spacing: 0.01em;
+}
+.rail-chrome-file {
+  min-width: 0;
+  flex: 1;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ds-title);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail-chrome-hint {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ds-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail-chrome-dl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--ds-line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ds-body);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.rail-chrome-dl:hover {
+  border-color: rgba(0, 138, 231, 0.35);
+  color: var(--ds-brand);
+  background: var(--ds-brand-soft);
 }
 .rail-chrome-close {
   display: inline-flex;
