@@ -175,3 +175,6 @@ export type NavKey =
   | 'tasks'
   | 'documents'
   | 'knowledge'
+
+/** 对话壳展示密度：workbench=左右栏可用；chat=仅对话区（半屏） */
+export type DisplayMode = 'workbench' | 'chat'

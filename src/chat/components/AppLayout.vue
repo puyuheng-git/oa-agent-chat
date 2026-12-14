@@ -11,6 +11,7 @@ import type { Reply } from '../api'
 import type {
   AgentTask,
   ChatMessage,
+  DisplayMode,
   LocalConversation,
   NavKey,
   PendingAttachment,
@@ -18,10 +19,11 @@ import type {
 import type { ThreadRunStatus } from '../thread-runs'
 import type { ThreadAttention } from '../thread-attention'
 
-defineProps<{
+const props = defineProps<{
   embedded: boolean
   displayName: string
   sessionTitle?: string
+  displayMode?: DisplayMode
   sidebarCollapsed: boolean
   inspectorOpen: boolean
   railMode: 'task' | 'preview'
@@ -79,12 +81,36 @@ const emit = defineEmits<{
   'toggle-page-attach': []
   'load-more-threads': []
 }>()
+
+const chatOnly = () => (props.displayMode ?? 'workbench') === 'chat'
+
+function onSelectConversation(id: string) {
+  emit('select', id)
+  // 半屏下选完会话自动收起抽屉，避免挡住对话
+  if (chatOnly()) emit('update:sidebarCollapsed', true)
+}
+
+function onNewChat() {
+  emit('new-chat')
+  if (chatOnly()) emit('update:sidebarCollapsed', true)
+}
 </script>
 
 <template>
-  <div :class="['layout', { embedded, 'inspector-open': inspectorOpen, 'sidebar-collapsed': sidebarCollapsed }]">
+  <div
+    :class="[
+      'layout',
+      {
+        embedded,
+        'inspector-open': inspectorOpen && !chatOnly(),
+        'sidebar-collapsed': sidebarCollapsed,
+        'chat-only': chatOnly(),
+      },
+    ]"
+  >
     <ConversationSidebar
-      :collapsed="sidebarCollapsed"
+      v-if="!chatOnly() || !sidebarCollapsed"
+      :collapsed="chatOnly() ? false : sidebarCollapsed"
       :active-nav="activeNav"
       :conversations="conversations"
       :active-conversation-id="activeConversationId"
@@ -94,8 +120,8 @@ const emit = defineEmits<{
       :threads-has-more="threadsHasMore"
       @update:collapsed="emit('update:sidebarCollapsed', $event)"
       @update:activeNav="emit('update:activeNav', $event)"
-      @new-chat="emit('new-chat')"
-      @select="emit('select', $event)"
+      @new-chat="onNewChat"
+      @select="onSelectConversation"
       @rename="(id, title) => emit('rename', id, title)"
       @remove="emit('remove', $event)"
       @open-memory="emit('open-memory')"
@@ -109,6 +135,7 @@ const emit = defineEmits<{
         :embedded="embedded"
         :inspector-open="inspectorOpen"
         :sidebar-collapsed="sidebarCollapsed"
+        :display-mode="displayMode || 'workbench'"
         @toggle-sidebar="emit('update:sidebarCollapsed', !sidebarCollapsed)"
         @toggle-inspector="emit('update:inspectorOpen', !inspectorOpen)"
         @open-memory="emit('open-memory')"
@@ -155,6 +182,7 @@ const emit = defineEmits<{
             @preview-file="emit('preview-file', $event)"
           />
           <RightRail
+            v-if="!chatOnly()"
             :open="inspectorOpen"
             :mode="railMode"
             :task="task"
@@ -175,6 +203,7 @@ const emit = defineEmits<{
     <div
       v-if="!sidebarCollapsed"
       class="backdrop mobile-backdrop"
+      :class="{ 'chat-backdrop': chatOnly() }"
       @click="emit('update:sidebarCollapsed', true)"
     />
   </div>
@@ -270,6 +299,26 @@ const emit = defineEmits<{
     z-index: 45;
     animation: fade-backdrop 0.22s var(--ds-ease) both;
   }
+}
+
+/* 半屏：不占布局宽度；需要时以抽屉叠在对话上（与移动端同套路） */
+.layout.chat-only :deep(.sidebar) {
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 50;
+  width: min(300px, 88vw) !important;
+  transform: translateX(0);
+  box-shadow: 12px 0 40px rgba(23, 43, 77, 0.28);
+}
+.layout.chat-only .chat-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  background: rgba(16, 32, 56, 0.4);
+  z-index: 45;
+  animation: fade-backdrop 0.22s var(--ds-ease) both;
 }
 
 @keyframes fade-backdrop {

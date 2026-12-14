@@ -45,7 +45,16 @@ import {
   markThreadAttention,
   type ThreadAttention,
 } from './thread-attention'
-import { backToOa, notifyConfirmReminder, notifyTaskReminder, requestOaRelaunch } from './oa-relay'
+import {
+  backToOa,
+  notifyConfirmReminder,
+  notifyShellSize,
+  notifyTaskReminder,
+  OA_MSG_SHELL_SIZE,
+  parseShellSize,
+  requestOaRelaunch,
+  type ShellSize,
+} from './oa-relay'
 import { composeWireMessage, probePageAgent, requestPageSnapshot } from './page-attach'
 import { formatPageAttachLabel } from './page-attach-label'
 import { deriveThreadRunStatus, type ThreadRunStatus } from './thread-runs'
@@ -61,6 +70,7 @@ import {
   type AgentTask,
   type ChatMessage,
   type ConfirmDecision,
+  type DisplayMode,
   type LocalConversation,
   type NavKey,
   type PendingAttachment,
@@ -116,14 +126,86 @@ const pageAttachLabel = ref('')
 /** 用户点了停止：若 run_id 稍后才到，仍要取消后台 */
 const cancelIntentByThread = new Set<string>()
 
+const DISPLAY_MODE_KEY = 'ds-chat-display-mode'
 const sidebarCollapsed = ref(typeof window !== 'undefined' ? window.innerWidth <= 768 : false)
 const inspectorOpen = ref(typeof window !== 'undefined' ? window.innerWidth > 1100 : true)
 const railMode = ref<'task' | 'preview'>('task')
 const chatPreviewFile = ref<PreviewFile | null>(null)
 
+/** 半屏=仅对话；全屏=工作台。embed 窄窗默认半屏，独立打开默认工作台。 */
+function readStoredDisplayMode(): DisplayMode {
+  try {
+    const raw = localStorage.getItem(DISPLAY_MODE_KEY)
+    if (raw === 'workbench' || raw === 'chat') return raw
+  } catch {
+    /* ignore */
+  }
+  return embedded || (typeof window !== 'undefined' && window.innerWidth <= 900)
+    ? 'chat'
+    : 'workbench'
+}
+
+const displayMode = ref<DisplayMode>(readStoredDisplayMode())
+/** 进入半屏前记住工作台侧栏状态，切回时恢复 */
+let workbenchSidebarCollapsed: boolean | null = null
+let workbenchInspectorOpen: boolean | null = null
+
+function persistDisplayMode(mode: DisplayMode) {
+  try {
+    localStorage.setItem(DISPLAY_MODE_KEY, mode)
+  } catch {
+    /* ignore */
+  }
+}
+
+function applyChatOnlyChrome() {
+  if (workbenchSidebarCollapsed === null) workbenchSidebarCollapsed = sidebarCollapsed.value
+  if (workbenchInspectorOpen === null) workbenchInspectorOpen = inspectorOpen.value
+  sidebarCollapsed.value = true
+  inspectorOpen.value = false
+  railMode.value = 'task'
+}
+
+function restoreWorkbenchChrome() {
+  if (workbenchSidebarCollapsed !== null) sidebarCollapsed.value = workbenchSidebarCollapsed
+  else sidebarCollapsed.value = window.innerWidth <= 768
+  if (workbenchInspectorOpen !== null) inspectorOpen.value = workbenchInspectorOpen
+  else inspectorOpen.value = window.innerWidth > 1100
+  workbenchSidebarCollapsed = null
+  workbenchInspectorOpen = null
+}
+
+function shellSizeForMode(mode: DisplayMode): ShellSize {
+  return mode === 'chat' ? 'half' : 'full'
+}
+
+function setDisplayMode(mode: DisplayMode, opts?: { syncParent?: boolean }) {
+  if (displayMode.value === mode) {
+    if (opts?.syncParent !== false && embedded) notifyShellSize(shellSizeForMode(mode))
+    return
+  }
+  if (mode === 'chat') applyChatOnlyChrome()
+  else restoreWorkbenchChrome()
+  displayMode.value = mode
+  persistDisplayMode(mode)
+  if (opts?.syncParent !== false && embedded) notifyShellSize(shellSizeForMode(mode))
+}
+
+function onShellSizeFromParent(ev: MessageEvent) {
+  const data = ev.data
+  if (!data || typeof data !== 'object') return
+  if ((data as { type?: string }).type !== OA_MSG_SHELL_SIZE) return
+  const size = parseShellSize((data as { size?: unknown }).size)
+  if (!size) return
+  // default/half → 仅对话；full → 工作台
+  setDisplayMode(size === 'full' ? 'workbench' : 'chat', { syncParent: false })
+}
+
 function openChatPreview(file: PreviewFile) {
   chatPreviewFile.value = file
   railMode.value = 'preview'
+  // 半屏无右侧栏：自动切全屏工作台再打开预览
+  if (displayMode.value === 'chat') setDisplayMode('workbench')
   inspectorOpen.value = true
 }
 const memoryOpen = ref(false)
@@ -827,9 +909,13 @@ async function onRelaunch() {
 
 onMounted(async () => {
   onResize = () => {
+    if (displayMode.value === 'chat') return
     if (window.innerWidth <= 768) sidebarCollapsed.value = true
   }
   window.addEventListener('resize', onResize)
+  window.addEventListener('message', onShellSizeFromParent)
+  if (displayMode.value === 'chat') applyChatOnlyChrome()
+  // embed：窗体尺寸以挂件为准（load 后会 post shell-size）；页内切换再反向通知挂件
   // 走 request() 的接口统一 401 → 会话失效；上传用裸 fetch 仍靠各处显式处理
   setUnauthenticatedHandler(() => expire())
   await bootstrap()
@@ -838,6 +924,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   setUnauthenticatedHandler(null)
   if (onResize) window.removeEventListener('resize', onResize)
+  window.removeEventListener('message', onShellSizeFromParent)
   clearLoadTimers()
   clearSessionRefresh()
   pollTimers.forEach((t) => window.clearTimeout(t))
@@ -1494,11 +1581,15 @@ async function removeConversation(id: string) {
 
 function onNav(key: NavKey) {
   if (key === 'tasks') {
-    // 任务进度统一落在对话区右侧栏，不离开当前会话
+    // 任务进度统一落在对话区右侧栏；半屏下先切回工作台
+    if (displayMode.value === 'chat') setDisplayMode('workbench')
     activeNav.value = 'conversations'
     inspectorOpen.value = true
     railMode.value = 'task'
     return
+  }
+  if (displayMode.value === 'chat' && key !== 'conversations') {
+    setDisplayMode('workbench')
   }
   activeNav.value = key
   // documents / conversations / workspace / knowledge 由 AppLayout 展示
@@ -1694,6 +1785,7 @@ defineExpose({
       :embedded="embedded"
       :display-name="displayName"
       :session-title="sessionTitle"
+      :display-mode="displayMode"
       :sidebar-collapsed="sidebarCollapsed"
       :inspector-open="inspectorOpen"
       :rail-mode="railMode"

@@ -7,10 +7,26 @@ export const OA_MSG_BACK = 'oa-agent-chat:back-to-oa'
 export const OA_MSG_CONFIRM_REMINDER = 'oa-agent-chat:confirm-reminder'
 /** 非当前会话完成/失败未读，或关窗期间当前会话结束时通知悬浮钮 */
 export const OA_MSG_TASK_REMINDER = 'oa-agent-chat:task-reminder'
+/**
+ * 挂件窗口尺寸：default 小窗、half 半屏（仅对话）、full 近全屏工作台。
+ * iframe ↔ OA 双向：任一侧切换后通知对方同步。
+ */
+export const OA_MSG_SHELL_SIZE = 'oa-agent-chat:shell-size'
+
+export type ShellSize = 'default' | 'half' | 'full'
 
 export function postToOaParent(type: string, payload: Record<string, unknown> = {}): void {
   if (window.parent === window) return
   window.parent.postMessage({ type, ...payload }, '*')
+}
+
+/** 请求 OA 悬浮窗切换尺寸（仅 embed）。 */
+export function notifyShellSize(size: ShellSize): void {
+  postToOaParent(OA_MSG_SHELL_SIZE, { size })
+}
+
+export function parseShellSize(raw: unknown): ShellSize | null {
+  return raw === 'default' || raw === 'half' || raw === 'full' ? raw : null
 }
 
 /** 同步待确认数量到 OA 悬浮挂件。 */

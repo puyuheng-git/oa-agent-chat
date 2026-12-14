@@ -361,6 +361,9 @@ $OA_AGENT_PAGE_AGENT_JS_URL = 'http://127.0.0.1:5173/page-agent.js';
 | `oa-agent-chat:relaunch` | iframe → OA | 会话失效，请求 OA 重新签发 launch 并刷新 iframe |
 | `oa-agent-chat:relaunch-ack` | OA → iframe | 已处理重新进入（可选；对话壳最多等 3 秒） |
 | `oa-agent-chat:back-to-oa` | iframe → OA | 用户点击「回 OA」 |
+| `oa-agent-chat:shell-size` | 双向 | 挂件窗体尺寸：`size` 为 `default`（小窗）/ `half`（右侧半屏且挤压 OA 页）/ `full`（全屏覆盖工作台） |
+
+半屏可配 `window.oaAgentConfig.halfWidth`（如 `'50vw'` / `'520px'`）。半屏为右侧悬浮覆盖，不挤压 OA 页面；左缘可拖动横拉调宽（约 320px～75vw），宽度记在本地。
 
 OA 宿主伪代码：
 

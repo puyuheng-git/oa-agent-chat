@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Menu, Monitor, Fold } from '@element-plus/icons-vue'
+import type { DisplayMode } from '../types'
 
 defineProps<{
   displayName: string
@@ -7,6 +8,7 @@ defineProps<{
   embedded?: boolean
   inspectorOpen: boolean
   sidebarCollapsed?: boolean
+  displayMode?: DisplayMode
 }>()
 
 const emit = defineEmits<{
@@ -17,9 +19,14 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <header :class="['header', { embedded }]">
+  <header :class="['header', { embedded, 'chat-only': displayMode === 'chat' }]">
     <div class="left">
-      <button type="button" class="icon-btn mobile-only" aria-label="菜单" @click="emit('toggle-sidebar')">
+      <button
+        type="button"
+        :class="['icon-btn', { 'mobile-only': displayMode !== 'chat' }]"
+        aria-label="菜单"
+        @click="emit('toggle-sidebar')"
+      >
         <el-icon :size="20"><Menu /></el-icon>
       </button>
       <div class="titles">
@@ -29,6 +36,7 @@ const emit = defineEmits<{
     </div>
     <div class="right">
       <button
+        v-if="displayMode !== 'chat'"
         type="button"
         class="ghost-btn"
         :title="inspectorOpen ? '收起右侧任务进度' : '打开右侧任务进度、工具与生成文件'"
@@ -194,5 +202,8 @@ const emit = defineEmits<{
   .session {
     max-width: 40vw;
   }
+}
+.header.chat-only .session {
+  max-width: min(48vw, 420px);
 }
 </style>

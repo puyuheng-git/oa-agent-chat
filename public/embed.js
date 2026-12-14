@@ -24,6 +24,8 @@
   var height = cfg.height || '40rem'
   var right = cfg.right || '1.5rem'
   var bottom = cfg.bottom || '1.5rem'
+  /** 半屏宽度：默认半屏；可配 '42vw' / '520px' 等 */
+  var halfWidth = cfg.halfWidth || '50vw'
   /** 与对话页共用：public/branding/assistant-avatar.png；须相对 embed.js 解析，避免落到 OA 域名 */
   var avatarUrl = resolveAvatarUrl()
   /** 重新进入最短间隔，避免连点并发换码导致「助手暂不可用」 */
@@ -49,10 +51,15 @@
   var BTN_SIZE = 75
   var DRAG_THRESHOLD = 5
   var POS_STORAGE_KEY = 'oa-agent-bubble-pos'
+  var SIZE_STORAGE_KEY = 'oa-agent-shell-size'
+  var HALF_W_STORAGE_KEY = 'oa-agent-half-width-px'
+  var HALF_MIN_W = 320
+  var HALF_MAX_RATIO = 0.75
 
   var css =
+    /* 半屏/全屏时弹窗盖住悬浮钮（钮在下）；小窗时钮仍可点到 */
     '#oa-agent-bubble-button{position:fixed;right:' + right + ';bottom:' + bottom + ';width:' + BTN_SIZE + 'px;height:' + BTN_SIZE + 'px;' +
-    'border-radius:50%;border:0;background:#fff;cursor:grab;z-index:2147483646;' +
+    'border-radius:50%;border:0;background:#fff;cursor:grab;z-index:2147483645;' +
     'box-shadow:0 4px 12px rgba(0,0,0,.25);padding:0;overflow:visible;line-height:0;' +
     'touch-action:none;-webkit-user-select:none;user-select:none}' +
     '#oa-agent-bubble-button.oa-agent-dragging{cursor:grabbing}' +
@@ -78,14 +85,44 @@
     'border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.25);z-index:2147483647;display:none;overflow:hidden;' +
     'flex-direction:column}' +
     '#oa-agent-bubble-window.oa-agent-open{display:flex}' +
+    /* 半屏空白遮罩：点左侧空白收起；层级在钮之上、弹窗之下 */
+    '#oa-agent-half-backdrop{display:none;position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;' +
+    'background:rgba(16,32,56,.18);cursor:pointer}' +
+    '#oa-agent-half-backdrop.oa-agent-show{display:block}' +
+    /* 半屏：右侧悬浮覆盖，不挤压 OA */
+    '#oa-agent-bubble-window.oa-agent-size-half{left:auto;right:0;top:0;bottom:0;' +
+    '-webkit-transform:none;transform:none;width:50vw;min-width:' + HALF_MIN_W + 'px;height:100vh;' +
+    'max-width:none;max-height:none;border-radius:12px 0 0 12px;box-shadow:-6px 0 24px rgba(0,0,0,.18)}' +
+    /* 左缘横拉：加宽热区，拖向左侧时盖全屏透明层避免 OA iframe 吞掉事件 */
+    '#oa-agent-bubble-window .oa-agent-resize{display:none;position:absolute;left:0;top:0;bottom:0;width:12px;' +
+    'cursor:col-resize;z-index:6;touch-action:none;background:transparent}' +
+    '#oa-agent-bubble-window .oa-agent-resize::after{content:"";position:absolute;left:5px;top:50%;' +
+    'margin-top:-22px;width:2px;height:44px;border-radius:2px;background:rgba(0,0,0,.16)}' +
+    '#oa-agent-bubble-window.oa-agent-size-half.oa-agent-open .oa-agent-resize{display:block}' +
+    '#oa-agent-bubble-window .oa-agent-resize:hover::after,' +
+    '#oa-agent-bubble-window.oa-agent-resizing .oa-agent-resize::after{background:' + color + ';opacity:.9}' +
+    '#oa-agent-bubble-window.oa-agent-resizing{cursor:col-resize}' +
+    '#oa-agent-bubble-window.oa-agent-resizing iframe{pointer-events:none}' +
+    '#oa-agent-half-resize-capture{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;' +
+    'cursor:col-resize;background:transparent;touch-action:none}' +
+    /* 全屏工作台（覆盖） */
+    '#oa-agent-bubble-window.oa-agent-size-full{left:0;right:0;top:0;bottom:0;' +
+    '-webkit-transform:none;transform:none;width:100vw;height:100vh;' +
+    'max-width:none;max-height:none;border-radius:0}' +
     '#oa-agent-bubble-window .oa-agent-head{display:flex;align-items:center;justify-content:space-between;' +
     'padding:8px 12px;background:' + color + ';color:#fff;font:600 14px system-ui,"Microsoft YaHei",sans-serif}' +
+    '#oa-agent-bubble-window .oa-agent-head .oa-agent-actions{display:flex;align-items:center;gap:2px}' +
     '#oa-agent-bubble-window .oa-agent-head button{background:transparent;border:0;color:#fff;cursor:pointer;' +
-    'font-size:16px;margin-left:8px;padding:0 4px}' +
+    'font-size:13px;margin-left:4px;padding:2px 6px;border-radius:4px;line-height:1.2}' +
+    '#oa-agent-bubble-window .oa-agent-head button:hover{background:rgba(255,255,255,.16)}' +
+    '#oa-agent-bubble-window .oa-agent-head button.oa-agent-size-active{background:rgba(255,255,255,.28);font-weight:700}' +
     '#oa-agent-bubble-window .oa-agent-head button:disabled{opacity:.45;cursor:default}' +
     '#oa-agent-bubble-window iframe{flex:1;width:100%;border:0}' +
-    '@media (max-width:640px){#oa-agent-bubble-window{left:0;top:0;right:0;bottom:0;' +
-    '-webkit-transform:none;transform:none;width:100vw;height:100vh;max-height:none;max-width:none;border-radius:0}}'
+    '@media (max-width:640px){#oa-agent-bubble-window,#oa-agent-bubble-window.oa-agent-size-half,' +
+    '#oa-agent-bubble-window.oa-agent-size-full{left:0;top:0;right:0;bottom:0;' +
+    '-webkit-transform:none;transform:none;width:100vw;height:100vh;min-width:0;max-height:none;max-width:none;border-radius:0}' +
+    '#oa-agent-bubble-window .oa-agent-resize{display:none!important}' +
+    '#oa-agent-half-backdrop{display:none!important}}'
 
   function el(tag, attrs, text) {
     var node = document.createElement(tag)
@@ -127,8 +164,15 @@
     var taskDot = el('span', { 'class': 'oa-agent-task-dot', 'aria-hidden': 'true' }, '!')
     button.appendChild(taskDot)
     var win = el('div', { id: 'oa-agent-bubble-window', role: 'dialog', 'aria-label': title })
+    var halfBackdrop = el('div', {
+      id: 'oa-agent-half-backdrop',
+      role: 'presentation',
+      title: '点击空白处关闭'
+    })
     var head = el('div', { 'class': 'oa-agent-head' })
-    var actions = el('span', {})
+    var actions = el('span', { 'class': 'oa-agent-actions' })
+    var btnHalf = el('button', { type: 'button', title: '半屏：右侧悬浮对话' }, '\u534A\u5C4F')
+    var btnFull = el('button', { type: 'button', title: '全屏工作台' }, '\u5168\u5C4F')
     var reload = el('button', { type: 'button', title: '重新进入' }, '\u21BB')
     var close = el('button', { type: 'button', title: '关闭' }, '\u00D7')
     var frame = null
@@ -137,6 +181,23 @@
     var pendingConfirmCount = 0
     var pendingTaskDone = 0
     var pendingTaskFailed = 0
+    /** default | half | full */
+    var shellSize = 'default'
+    /** 用户横拉后的半屏宽度（px）；null 表示用配置 halfWidth */
+    var customHalfWPx = null
+    var halfResize = null
+    var halfResizeRaf = 0
+    var halfResizeCapture = null
+    var raf =
+      window.requestAnimationFrame ||
+      function (cb) {
+        return window.setTimeout(cb, 16)
+      }
+    var caf =
+      window.cancelAnimationFrame ||
+      function (id) {
+        window.clearTimeout(id)
+      }
 
     function hasClass(node, name) {
       var cur = ' ' + (node.className || '') + ' '
@@ -152,6 +213,210 @@
         if (parts[i] && parts[i] !== name) out.push(parts[i])
       }
       node.className = out.join(' ')
+    }
+
+    function loadSavedSize() {
+      try {
+        if (!window.localStorage) return null
+        var raw = window.localStorage.getItem(SIZE_STORAGE_KEY)
+        if (raw === 'default' || raw === 'half' || raw === 'full') return raw
+      } catch (e) { /* ignore */ }
+      return null
+    }
+
+    function saveSize(size) {
+      try {
+        if (window.localStorage) window.localStorage.setItem(SIZE_STORAGE_KEY, size)
+      } catch (e) { /* ignore */ }
+    }
+
+    function loadSavedHalfWidth() {
+      try {
+        if (!window.localStorage) return null
+        var n = parseInt(window.localStorage.getItem(HALF_W_STORAGE_KEY), 10)
+        if (!isNaN(n) && n >= HALF_MIN_W) return n
+      } catch (e) { /* ignore */ }
+      return null
+    }
+
+    function saveHalfWidth(px) {
+      try {
+        if (window.localStorage) window.localStorage.setItem(HALF_W_STORAGE_KEY, String(px))
+      } catch (e) { /* ignore */ }
+    }
+
+    function notifyFrameSize(size) {
+      if (!frame || !frame.contentWindow || !frame.contentWindow.postMessage) return
+      try {
+        frame.contentWindow.postMessage({ type: 'oa-agent-chat:shell-size', size: size }, '*')
+      } catch (e) { /* ignore */ }
+    }
+
+    function defaultHalfWidthPx() {
+      var vp = viewport()
+      var raw = String(halfWidth)
+      if (raw.indexOf('vw') >= 0) return Math.round((parseFloat(raw) / 100) * vp.w)
+      if (raw.indexOf('rem') >= 0) return Math.round(parseFloat(raw) * 16)
+      var n = parseFloat(raw)
+      return n > 0 ? Math.round(n) : Math.round(vp.w * 0.5)
+    }
+
+    function clampHalfWidth(px) {
+      var vp = viewport()
+      var maxW = Math.max(HALF_MIN_W, Math.floor(vp.w * HALF_MAX_RATIO))
+      return Math.max(HALF_MIN_W, Math.min(maxW, Math.round(px)))
+    }
+
+    function halfWidthPx() {
+      if (customHalfWPx != null) return clampHalfWidth(customHalfWPx)
+      return clampHalfWidth(defaultHalfWidthPx())
+    }
+
+    /** 只改悬浮窗宽度，不挤压 OA */
+    function applyHalfPanelWidth() {
+      if (shellSize === 'half' && hasClass(win, 'oa-agent-open') && viewport().w > 640) {
+        win.style.width = halfWidthPx() + 'px'
+      } else if (shellSize !== 'half') {
+        win.style.width = ''
+      }
+    }
+
+    function clearHalfHostArtifacts() {
+      // 兼容旧版挤压 class，避免残留把 OA 挤窄
+      var root = document.documentElement
+      removeClass(root, 'oa-agent-host-half')
+      removeClass(root, 'oa-agent-host-resizing')
+      root.style.removeProperty('--oa-agent-half-w')
+    }
+
+    function pointX(e) {
+      if (e.touches && e.touches.length) return e.touches[0].clientX
+      if (e.changedTouches && e.changedTouches.length) return e.changedTouches[0].clientX
+      return e.clientX
+    }
+
+    function showHalfResizeCapture() {
+      if (halfResizeCapture) return
+      halfResizeCapture = el('div', { id: 'oa-agent-half-resize-capture' })
+      document.body.appendChild(halfResizeCapture)
+      on(halfResizeCapture, 'mousemove', onHalfResizeMove, false)
+      on(halfResizeCapture, 'mouseup', onHalfResizeEnd, false)
+      on(halfResizeCapture, 'touchmove', onHalfResizeMove, { passive: false })
+      on(halfResizeCapture, 'touchend', onHalfResizeEnd, false)
+      on(halfResizeCapture, 'touchcancel', onHalfResizeEnd, false)
+    }
+
+    function hideHalfResizeCapture() {
+      if (!halfResizeCapture) return
+      off(halfResizeCapture, 'mousemove', onHalfResizeMove)
+      off(halfResizeCapture, 'mouseup', onHalfResizeEnd)
+      off(halfResizeCapture, 'touchmove', onHalfResizeMove)
+      off(halfResizeCapture, 'touchend', onHalfResizeEnd)
+      off(halfResizeCapture, 'touchcancel', onHalfResizeEnd)
+      try {
+        if (halfResizeCapture.parentNode) halfResizeCapture.parentNode.removeChild(halfResizeCapture)
+      } catch (err) { /* ignore */ }
+      halfResizeCapture = null
+    }
+
+    function flushHalfResize() {
+      halfResizeRaf = 0
+      if (!halfResize || halfResize.pendingX == null) return
+      // 右贴边：向左拖 → 变宽；向右拖 → 变窄
+      var next = clampHalfWidth(viewport().w - halfResize.pendingX)
+      customHalfWPx = next
+      win.style.width = next + 'px'
+    }
+
+    function onHalfResizeMove(e) {
+      if (!halfResize) return
+      if (e.cancelable && e.preventDefault) e.preventDefault()
+      var x = pointX(e)
+      if (x == null) return
+      halfResize.pendingX = x
+      if (!halfResizeRaf) halfResizeRaf = raf(flushHalfResize)
+    }
+
+    function onHalfResizeEnd() {
+      if (!halfResize) return
+      if (halfResizeRaf) {
+        caf(halfResizeRaf)
+        halfResizeRaf = 0
+      }
+      flushHalfResize()
+      halfResize = null
+      removeClass(win, 'oa-agent-resizing')
+      document.body.style.removeProperty('cursor')
+      document.body.style.removeProperty('user-select')
+      hideHalfResizeCapture()
+      off(document, 'mousemove', onHalfResizeMove)
+      off(document, 'mouseup', onHalfResizeEnd)
+      off(document, 'touchmove', onHalfResizeMove)
+      off(document, 'touchend', onHalfResizeEnd)
+      off(document, 'touchcancel', onHalfResizeEnd)
+      off(window, 'blur', onHalfResizeEnd)
+      if (customHalfWPx != null) saveHalfWidth(customHalfWPx)
+    }
+
+    function onHalfResizeStart(e) {
+      if (shellSize !== 'half' || !hasClass(win, 'oa-agent-open')) return
+      if (e.button != null && e.button !== 0) return
+      if (e.cancelable && e.preventDefault) e.preventDefault()
+      if (e.stopPropagation) e.stopPropagation()
+      var x0 = pointX(e)
+      halfResize = {
+        startW: halfWidthPx(),
+        startX: x0,
+        pendingX: x0
+      }
+      addClass(win, 'oa-agent-resizing')
+      document.body.style.cursor = 'col-resize'
+      document.body.style.userSelect = 'none'
+      // 全屏罩住 OA，向左拖时不会丢事件
+      showHalfResizeCapture()
+      on(document, 'mousemove', onHalfResizeMove, false)
+      on(document, 'mouseup', onHalfResizeEnd, false)
+      on(document, 'touchmove', onHalfResizeMove, { passive: false })
+      on(document, 'touchend', onHalfResizeEnd, false)
+      on(document, 'touchcancel', onHalfResizeEnd, false)
+      on(window, 'blur', onHalfResizeEnd, false)
+    }
+
+    function syncSizeButtonActive() {
+      if (shellSize === 'half') {
+        addClass(btnHalf, 'oa-agent-size-active')
+        removeClass(btnFull, 'oa-agent-size-active')
+      } else if (shellSize === 'full') {
+        removeClass(btnHalf, 'oa-agent-size-active')
+        addClass(btnFull, 'oa-agent-size-active')
+      } else {
+        removeClass(btnHalf, 'oa-agent-size-active')
+        removeClass(btnFull, 'oa-agent-size-active')
+      }
+    }
+
+    /** 半屏打开时显示左侧空白遮罩，点击收起 */
+    function syncHalfBackdrop() {
+      var show =
+        hasClass(win, 'oa-agent-open') && shellSize === 'half' && viewport().w > 640
+      if (show) addClass(halfBackdrop, 'oa-agent-show')
+      else removeClass(halfBackdrop, 'oa-agent-show')
+    }
+
+    function applyShellSize(size, opts) {
+      var next = size === 'half' || size === 'full' || size === 'default' ? size : 'default'
+      shellSize = next
+      removeClass(win, 'oa-agent-size-half')
+      removeClass(win, 'oa-agent-size-full')
+      if (next === 'half') addClass(win, 'oa-agent-size-half')
+      else if (next === 'full') addClass(win, 'oa-agent-size-full')
+      if (next !== 'half') win.style.width = ''
+      syncSizeButtonActive()
+      clearHalfHostArtifacts()
+      if (!opts || opts.persist !== false) saveSize(next)
+      if (!opts || opts.notifyFrame !== false) notifyFrameSize(next)
+      applyHalfPanelWidth()
+      syncHalfBackdrop()
     }
 
     /** 聊天窗关闭时按双通道待办更新悬浮钮角标与 title */
@@ -184,10 +449,24 @@
     }
 
     head.appendChild(el('span', {}, title))
+    actions.appendChild(btnHalf)
+    actions.appendChild(btnFull)
     actions.appendChild(reload)
     actions.appendChild(close)
     head.appendChild(actions)
+    var resizeHandle = el('div', {
+      'class': 'oa-agent-resize',
+      title: '拖动调整宽度',
+      role: 'separator',
+      'aria-orientation': 'vertical',
+      'aria-label': '拖动调整助手宽度'
+    })
+    win.appendChild(resizeHandle)
     win.appendChild(head)
+    customHalfWPx = loadSavedHalfWidth()
+    on(resizeHandle, 'mousedown', onHalfResizeStart, false)
+    on(resizeHandle, 'touchstart', onHalfResizeStart, { passive: false })
+    applyShellSize(loadSavedSize() || 'default', { persist: false, notifyFrame: false })
 
     function setReloadBusy(busy) {
       reloading = !!busy
@@ -207,15 +486,26 @@
       if (!frame) {
         frame = el('iframe', { title: title, src: launchUrl() })
         win.appendChild(frame)
+        on(frame, 'load', function () {
+          notifyFrameSize(shellSize)
+        }, false)
       }
+      // 保留尺寸 class，避免仅设 open 时丢掉半屏
       win.className = 'oa-agent-open'
+      if (shellSize === 'half') addClass(win, 'oa-agent-size-half')
+      else if (shellSize === 'full') addClass(win, 'oa-agent-size-full')
+      applyShellSize(shellSize, { persist: false, notifyFrame: true })
       // 打开聊天窗时清零任务 pulse 计数，避免关窗后误复活角标；确认待办由 iframe 再推送
       pendingTaskDone = 0
       pendingTaskFailed = 0
       syncReminders()
     }
     function hide() {
-      win.className = ''
+      // 保留尺寸偏好，下次打开沿用半屏/全屏；先去掉 open 再同步，宿主页立即还原
+      var kept = shellSize
+      removeClass(win, 'oa-agent-open')
+      shellSize = kept
+      applyShellSize(kept, { persist: false, notifyFrame: false })
       syncReminders()
     }
 
@@ -246,6 +536,15 @@
 
     close.onclick = hide
     reload.onclick = relaunch
+    halfBackdrop.onclick = function () {
+      hide()
+    }
+    btnHalf.onclick = function () {
+      applyShellSize(shellSize === 'half' ? 'default' : 'half')
+    }
+    btnFull.onclick = function () {
+      applyShellSize(shellSize === 'full' ? 'default' : 'full')
+    }
 
     /** 拆掉 iframe，下次打开会重新走 hostUrl 换码（会话失效后「回 OA」用） */
     function disposeFrame() {
@@ -304,6 +603,13 @@
       if (type === 'oa-agent-chat:back-to-oa') {
         disposeFrame()
         hide()
+        return
+      }
+      if (type === 'oa-agent-chat:shell-size') {
+        var req = data.size
+        if (req === 'default' || req === 'half' || req === 'full') {
+          applyShellSize(req, { notifyFrame: false })
+        }
       }
     }, false)
 
@@ -372,16 +678,6 @@
     var lastTouchAt = 0
     var captureLayer = null
     var supportsPointer = typeof window.PointerEvent !== 'undefined' && !!button.setPointerCapture
-    var raf =
-      window.requestAnimationFrame ||
-      function (cb) {
-        return window.setTimeout(cb, 16)
-      }
-    var caf =
-      window.cancelAnimationFrame ||
-      function (id) {
-        window.clearTimeout(id)
-      }
 
     function pointFromEvent(e) {
       if (e.touches && e.touches.length) {
@@ -553,7 +849,8 @@
         if (e && e.preventDefault) e.preventDefault()
         return
       }
-      if (win.className === 'oa-agent-open') hide()
+      // 半屏/全屏时 class 含多个 token，不能用 === 'oa-agent-open'
+      if (hasClass(win, 'oa-agent-open')) hide()
       else open()
     }
 
@@ -566,12 +863,16 @@
     }
 
     on(window, 'resize', function () {
+      applyHalfPanelWidth()
+      syncHalfBackdrop()
       var rect = button.getBoundingClientRect()
       applyBubblePosition(rect.left, rect.top)
     }, false)
 
+    document.body.appendChild(halfBackdrop)
     document.body.appendChild(win)
     document.body.appendChild(button)
+    clearHalfHostArtifacts()
     restorePosition()
   }
 
