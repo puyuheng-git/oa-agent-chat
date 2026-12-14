@@ -480,9 +480,12 @@ Idempotency-Key: <uuid>    # 非 GET 写请求，每次新建
 {
   "message": "用户原文",
   "client_msg_id": "<字词字符>",
-  "attachment_ids": ["file_xxx"]
+  "attachment_ids": ["file_xxx"],
+  "thread_id": "thr_xxx"
 }
 ```
+
+`thread_id` 为本轮执行线程（多会话并行时应显式传入）。附件上传 `POST /attachments` 可在 FormData 中带同名字段；缺省时服务端回落会话「聚焦线程」。
 
 SSE：`event: delta` → `{ "text" }`；`event: done` → 完整 `MessageResult`；注释行（心跳）忽略。反向代理**禁止缓冲** `text/event-stream`。
 

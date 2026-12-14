@@ -164,11 +164,12 @@ describe('uploadAttachments', () => {
       'event: done\ndata: {"run_id":"r1","thread_id":"t","run_status":"succeeded","reply":{"type":"text","content":"ok","data":null}}\n\n'
     const fn = vi.fn(async () => new Response(sse, { status: 200 }))
     vi.stubGlobal('fetch', fn)
-    await sendMessageStream('', () => {}, undefined, ['upl_1', 'upl_2'])
+    await sendMessageStream('', () => {}, undefined, ['upl_1', 'upl_2'], 'thr_1')
     const init = (fn.mock.calls[0] as unknown as [string, RequestInit])[1]
     const body = JSON.parse(String(init.body))
     expect(body.message).toBe('')
     expect(body.attachment_ids).toEqual(['upl_1', 'upl_2'])
+    expect(body.thread_id).toBe('thr_1')
     expect(body.client_msg_id).toMatch(/^[\w-]{8,64}$/)
     expect(body.files).toBeUndefined()
     expect(body.file).toBeUndefined()
@@ -180,8 +181,7 @@ describe('uploadAttachments', () => {
     const fn = vi.fn(async () => new Response('{}', { status: 200 }))
     vi.stubGlobal('fetch', fn)
     const file = new File(['png'], 'a.png', { type: 'image/png' })
-    const pending = uploadAttachments([file], ctrl.signal)
-    // 上传进会话闸门后，fetch 在微任务里才发出
+    const pending = uploadAttachments([file], ctrl.signal, 'thr_1')
     await vi.waitFor(() => expect(fn).toHaveBeenCalled())
     const [, init] = fn.mock.calls[0] as unknown as [string, RequestInit]
     // uploadAttachments 用本地 AbortController 桥接外部 signal，不要求同一引用

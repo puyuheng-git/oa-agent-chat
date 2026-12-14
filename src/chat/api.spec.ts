@@ -7,8 +7,6 @@ import {
   uploadAttachments,
   StreamAbortedError, takeLaunchCode, threadDisplayTitle, wantsDevLogin, welcomeExamples, getThreadMessages,
 } from './api'
-import { withSessionGate } from './session-gate'
-
 describe('streaming', () => {
   it('parseSse 返回完整事件与未结束部分，忽略心跳注释', () => {
     const { events, rest } = parseSse(': ping\n\nevent: delta\ndata: {"text":"你"}\n\nevent: done\ndata: {"run')
@@ -81,106 +79,27 @@ describe('streaming', () => {
     await expect(sendMessageStream('hi', () => {}, ctrl.signal)).rejects.toBeInstanceOf(StreamAbortedError)
   })
 
-  it('prepareSession 在 fetch 之前执行，失败时不发请求', async () => {
-    const fn = vi.fn()
-    vi.stubGlobal('fetch', fn)
-    await expect(
-      sendMessageStream('hi', () => {}, undefined, undefined, async () => {
-        throw new Error('switch failed')
-      }),
-    ).rejects.toThrow('switch failed')
-    expect(fn).not.toHaveBeenCalled()
-  })
-
-  it('prepareSession 与 fetch 同闸，响应头到达后放行，不等待读完 SSE', async () => {
-    const order: string[] = []
-    let releaseRead: () => void = () => {}
-    const blocked = new Promise<void>((resolve) => {
-      releaseRead = resolve
-    })
+  it('sendMessageStream / uploadAttachments 请求体带显式 thread_id', async () => {
     const sse =
-      'event: done\ndata: {"run_id":"r1","thread_id":"t","run_status":"succeeded","reply":{"type":"text","content":"ok","data":null}}\n\n'
-    let sent = false
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => {
-        order.push('fetch')
-        return {
-          ok: true,
-          body: {
-            getReader: () => ({
-              read: async () => {
-                if (sent) return { done: true, value: undefined }
-                order.push('read-wait')
-                await blocked
-                sent = true
-                return { done: false, value: new TextEncoder().encode(sse) }
-              },
-            }),
-          },
-        }
-      }),
-    )
-    const pending = sendMessageStream('hi', () => {}, undefined, undefined, async () => {
-      order.push('prepare')
-    })
-    const follower = withSessionGate(async () => {
-      order.push('next')
-    })
-    try {
-      // next 出现时正文读取仍被挡住，说明闸门在响应头之后就放行
-      await vi.waitFor(() => expect(order).toContain('next'))
-      expect(order.indexOf('prepare')).toBeLessThan(order.indexOf('fetch'))
-      expect(order.indexOf('fetch')).toBeLessThan(order.indexOf('next'))
-    } finally {
-      releaseRead()
-      await pending
-      await follower
-    }
-  })
-
-  it('uploadAttachments 的 prepareSession 与上传同闸，响应返回前不放行', async () => {
-    const order: string[] = []
-    let release: (value: Response) => void = () => {}
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        () =>
-          new Promise<Response>((resolve) => {
-            order.push('fetch')
-            release = resolve
-          }),
-      ),
-    )
-    const file = new File(['png'], 'a.png', { type: 'image/png' })
-    const pending = uploadAttachments([file], undefined, async () => {
-      order.push('prepare')
-    })
-    const follower = withSessionGate(async () => {
-      order.push('next')
-    })
-    try {
-      await vi.waitFor(() => expect(order).toContain('fetch'))
-      expect(order.indexOf('prepare')).toBeLessThan(order.indexOf('fetch'))
-      expect(order).not.toContain('next')
-    } finally {
-      release(new Response(JSON.stringify({ files: [] }), { status: 200 }))
-      await pending
-      await follower
-    }
-    expect(order).toEqual(['prepare', 'fetch', 'next'])
-  })
-
-  it('uploadAttachments 的 prepareSession 失败时不发请求', async () => {
-    const fn = vi.fn()
+      'event: done\ndata: {"run_id":"r1","thread_id":"thr_owner","run_status":"succeeded","reply":{"type":"text","content":"ok","data":null}}\n\n'
+    const fn = vi.fn(async () => new Response(sse, { status: 200 }))
     vi.stubGlobal('fetch', fn)
+    await sendMessageStream('hi', () => {}, undefined, ['upl_1'], 'thr_owner')
+    const body = JSON.parse(String((fn.mock.calls[0] as unknown as [string, RequestInit])[1].body))
+    expect(body.thread_id).toBe('thr_owner')
+    expect(body.attachment_ids).toEqual(['upl_1'])
+
+    fn.mockImplementationOnce(
+      async () =>
+        new Response(
+          JSON.stringify({ files: [{ file_id: 'upl_2', filename: 'a.png', size_bytes: 1, media_kind: 'image' }] }),
+          { status: 200 },
+        ),
+    )
     const file = new File(['x'], 'a.png', { type: 'image/png' })
-    await expect(
-      uploadAttachments([file], undefined, async () => {
-        throw new Error('switch failed')
-      }),
-    ).rejects.toThrow('switch failed')
-    expect(fn).not.toHaveBeenCalled()
+    await uploadAttachments([file], undefined, 'thr_owner')
+    const form = (fn.mock.calls[1] as unknown as [string, RequestInit])[1].body as FormData
+    expect(form.get('thread_id')).toBe('thr_owner')
   })
 
   it('sendMessageStream 校验失败按普通错误抛出；error 事件也抛出', async () => {

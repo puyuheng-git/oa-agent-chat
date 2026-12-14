@@ -19,8 +19,6 @@ import {
   assistantDisplayFields,
   subagentThinkingText,
   pollSettings,
-  refreshDelayMs,
-  refreshSession,
   decideConfirmation,
   sendMessageStream,
   StreamAbortedError,
@@ -36,7 +34,6 @@ import {
   type Reply,
   type SkillMenuItem,
 } from './api'
-import { withSessionGate } from './session-gate'
 import DevLoginBar from './components/DevLoginBar.vue'
 import { LiveAgentAdapter, MockAgentAdapter, mapRunStatus } from './agent/adapter'
 import { exportArtifact } from './delivery'
@@ -67,6 +64,7 @@ import {
   type NavKey,
   type PendingAttachment,
 } from './types'
+import { useSessionRefresh } from './composables/useSessionRefresh'
 
 const embedded = new URLSearchParams(window.location.search).get('embed') === '1'
 
@@ -96,8 +94,6 @@ const LOAD_SOFT_TIP_MS = 3000
 const LOAD_ORCHESTRATOR_DOWN_MS = 15000
 let loadSoftTipTimer: number | undefined
 let loadFailTimer: number | undefined
-/** ticket / office token 静默续期定时器 */
-let sessionRefreshTimer: number | undefined
 
 const input = ref('')
 const attachments = ref<PendingAttachment[]>([])
@@ -533,30 +529,10 @@ function startLoadTimers() {
   }, LOAD_ORCHESTRATOR_DOWN_MS)
 }
 
-function clearSessionRefresh() {
-  if (sessionRefreshTimer !== undefined) {
-    window.clearTimeout(sessionRefreshTimer)
-    sessionRefreshTimer = undefined
-  }
-}
-
-function scheduleSessionRefresh(expiresIn: number) {
-  clearSessionRefresh()
-  const delay = refreshDelayMs(expiresIn)
-  sessionRefreshTimer = window.setTimeout(async () => {
-    sessionRefreshTimer = undefined
-    if (state.value !== 'ready' || !hasTicket()) return
-    try {
-      const r = await refreshSession()
-      scheduleSessionRefresh(r.expires_in)
-    } catch (e) {
-      const status = (e as { status?: number }).status
-      if (status === 401) expire()
-      // 其它错误稍后按最短间隔再试，避免短暂网络抖动直接踢出
-      else scheduleSessionRefresh(60)
-    }
-  }, delay)
-}
+const { scheduleSessionRefresh, clearSessionRefresh } = useSessionRefresh({
+  state,
+  onExpire: () => expire(),
+})
 
 function expire(message?: string) {
   clearTicket()
@@ -615,7 +591,8 @@ async function applyOpenedSession(s: ChatSessionInfo) {
   const preferred = preferredConversationId(threadId.value || activeConversationId.value)
   if (preferred && preferred !== activeConversationId.value) {
     try {
-      const sw = await withSessionGate(() => switchThread(preferred))
+      // 仅更新「聚焦线程」UX；发消息/上传已显式带 thread_id，不再依赖 session 指针
+      const sw = await switchThread(preferred)
       threadId.value = sw.thread_id
       activeConversationId.value = preferred
     } catch {
@@ -1000,11 +977,7 @@ async function send(text?: string) {
         return
       }
       try {
-        const uploaded = await uploadAttachments(files, signal, async () => {
-          // 与本次上传共用闸门：先钉回本轮会话，响应返回前其它 switch 会排队
-          await switchThread(ownerThread)
-          if (signal.aborted) throw new DOMException('已取消上传', 'AbortError')
-        })
+        const uploaded = await uploadAttachments(files, signal, ownerThread)
         if (isUploadCancel(signal)) return
         if (uploaded.length !== files.length || uploaded.some((item) => !item.file_id)) {
           throw new Error('附件上传结果不完整，请重试')
@@ -1122,17 +1095,7 @@ async function send(text?: string) {
         },
         signal,
         attachmentIds,
-        async () => {
-          // 与本次 fetch 共用闸门：先钉回 ownerThread，响应头返回前不允许其它操作改 session
-          try {
-            await switchThread(ownerThread)
-          } catch (e) {
-            const status = (e as { status?: number }).status
-            if (status !== 401 && !signal.aborted) ElMessage.error(errorMessage(e))
-            throw e
-          }
-          if (signal.aborted) throw new StreamAbortedError()
-        },
+        ownerThread,
       )
       const finalDisplay = assistantDisplayFields(r.reply.content)
       const streamDisplay = assistantDisplayFields(streamRaw)
@@ -1265,8 +1228,7 @@ async function newChat() {
   viewGen += 1
   loadingMessages.value = false
   try {
-    // createThread 会改服务端 session 线程，与流式 POST 的钉线程排队
-    const t = await withSessionGate(() => createThread())
+    const t = await createThread()
     threadId.value = t.thread_id
     const c = convFromThread(t)
     c.historyLoaded = true
@@ -1298,7 +1260,7 @@ async function selectConversation(id: string) {
   unparkThreadView(id)
   const messagesP = loadMessagesForThread(id, gen)
   try {
-    const sw = await withSessionGate(() => switchThread(id))
+    const sw = await switchThread(id)
     if (gen !== viewGen) return
     threadId.value = sw.thread_id
   } catch (e) {
