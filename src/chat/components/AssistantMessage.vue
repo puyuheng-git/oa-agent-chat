@@ -153,7 +153,7 @@ async function onAnswerClick(e: MouseEvent) {
   const parsed = parseExportDownloadHref(a.getAttribute('href') || '')
   if (!parsed) return
   e.preventDefault()
-  const name = exportFile.value?.name || a.textContent?.trim() || '导出.xlsx'
+  const name = exportFile.value?.name || a.textContent?.trim() || '导出'
   if (exportClickTimer) clearTimeout(exportClickTimer)
   exportClickTimer = setTimeout(() => {
     exportClickTimer = null
@@ -179,7 +179,7 @@ function onAnswerDblClick(e: MouseEvent) {
     clearTimeout(exportClickTimer)
     exportClickTimer = null
   }
-  const name = exportFile.value?.name || a.textContent?.trim() || '导出.xlsx'
+  const name = exportFile.value?.name || a.textContent?.trim() || '导出'
   const art = exportFile.value
   const preview =
     art && art.exportTicket === parsed.ticket
