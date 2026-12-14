@@ -1,6 +1,5 @@
 import { ApiError, apiUrl, newIdempotencyKey, request } from '../shared/http'
 import { splitWireMessage } from './page-attach'
-import { withSessionGate } from './session-gate'
 
 /** 管理后台配置的可用能力，用于欢迎页。 */
 export interface SkillMenuItem {
@@ -400,8 +399,13 @@ function clientMsgId(): string {
   return newIdempotencyKey().replace(/[^\w-]/g, '')
 }
 
-export function sendMessage(message: string): Promise<MessageResult> {
-  return request('POST', '/v1/chat/messages', { message, client_msg_id: clientMsgId() }, auth())
+export function sendMessage(message: string, threadId?: string): Promise<MessageResult> {
+  return request(
+    'POST',
+    '/v1/chat/messages',
+    { message, client_msg_id: clientMsgId(), ...(threadId ? { thread_id: threadId } : {}) },
+    auth(),
+  )
 }
 
 export function listThreads(
@@ -664,15 +668,16 @@ export interface UploadedAttachment {
 /** 附件上传默认超时（避免一直停在「上传中」）。 */
 export const UPLOAD_TIMEOUT_MS = 120_000
 
-/** 整批上传。FormData 字段名为 files；不设置 Content-Type，由浏览器写 multipart 边界。signal 中止时以 AbortError 拒绝；超时抛普通 Error。prepareSession 与本次上传共用会话闸门，一直持有到响应返回。 */
+/** 整批上传。FormData 字段名为 files；可选 thread_id 指定落库线程（多线程并行）。不设置 Content-Type，由浏览器写 multipart 边界。 */
 export async function uploadAttachments(
   files: File[],
   signal?: AbortSignal,
-  prepareSession?: () => Promise<void>,
+  threadId?: string,
 ): Promise<UploadedAttachment[]> {
   if (signal?.aborted) throw new DOMException('已取消上传', 'AbortError')
   const form = new FormData()
   for (const file of files) form.append('files', file, file.name)
+  if (threadId) form.append('thread_id', threadId)
 
   const local = new AbortController()
   let timedOut = false
@@ -684,36 +689,32 @@ export async function uploadAttachments(
   }, UPLOAD_TIMEOUT_MS)
 
   try {
-    // 服务端按当时 session 线程落库。闸门包住钉线程和整次上传，响应返回前不让别的 switch 插进来。
-    return await withSessionGate(async () => {
-      if (prepareSession) await prepareSession()
-      if (signal?.aborted) throw new DOMException('已取消上传', 'AbortError')
-      const resp = await fetch(apiUrl('/v1/chat/attachments'), {
-        method: 'POST',
-        headers: { Accept: 'application/json', ...auth() },
-        credentials: import.meta.env.VITE_API_BASE_URL ? 'omit' : 'same-origin',
-        body: form,
-        signal: local.signal,
-      })
-      const text = await resp.text()
-      let data: any = null
-      try {
-        data = text ? JSON.parse(text) : null
-      } catch {
-        data = null
-      }
-      if (!resp.ok) {
-        const err = data?.error
-        throw new ApiError(resp.status, err?.code ?? 'HTTP_ERROR', err?.message ?? `请求失败（HTTP ${resp.status}）`)
-      }
-      const rows = Array.isArray(data?.files) ? data.files : []
-      return rows.map((row: any) => ({
-        file_id: String(row?.file_id ?? ''),
-        filename: String(row?.filename ?? ''),
-        size_bytes: Number(row?.size_bytes ?? 0),
-        media_kind: String(row?.media_kind ?? ''),
-      }))
+    if (signal?.aborted) throw new DOMException('已取消上传', 'AbortError')
+    const resp = await fetch(apiUrl('/v1/chat/attachments'), {
+      method: 'POST',
+      headers: { Accept: 'application/json', ...auth() },
+      credentials: import.meta.env.VITE_API_BASE_URL ? 'omit' : 'same-origin',
+      body: form,
+      signal: local.signal,
     })
+    const text = await resp.text()
+    let data: any = null
+    try {
+      data = text ? JSON.parse(text) : null
+    } catch {
+      data = null
+    }
+    if (!resp.ok) {
+      const err = data?.error
+      throw new ApiError(resp.status, err?.code ?? 'HTTP_ERROR', err?.message ?? `请求失败（HTTP ${resp.status}）`)
+    }
+    const rows = Array.isArray(data?.files) ? data.files : []
+    return rows.map((row: any) => ({
+      file_id: String(row?.file_id ?? ''),
+      filename: String(row?.filename ?? ''),
+      size_bytes: Number(row?.size_bytes ?? 0),
+      media_kind: String(row?.media_kind ?? ''),
+    }))
   } catch (e) {
     if (signal?.aborted) throw new DOMException('已取消上传', 'AbortError')
     if (timedOut) throw new Error('上传超时，请检查网络后重试')
@@ -738,32 +739,29 @@ export type StreamHandlers = {
   onSubagentDelta?: (d: SubagentDelta) => void
 }
 
-/** 流式发送：onDelta 收到回复正文的新增片段；可选 onProgress 收进度。返回与 sendMessage 相同的完整结果。可通过 signal 中止读取。prepareSession 与本次 fetch 共用会话闸门，在响应头返回前执行。 */
+/** 流式发送：onDelta 收到回复正文的新增片段；可选 onProgress 收进度。返回与 sendMessage 相同的完整结果。threadId 为本轮执行线程（多线程并行时必传）。 */
 export async function sendMessageStream(
   message: string,
   onDeltaOrHandlers: ((piece: string) => void) | StreamHandlers,
   signal?: AbortSignal,
   attachmentIds?: string[],
-  prepareSession?: () => Promise<void>,
+  threadId?: string,
 ): Promise<MessageResult> {
   const onDelta = typeof onDeltaOrHandlers === 'function' ? onDeltaOrHandlers : onDeltaOrHandlers.onDelta
   const onProgress = typeof onDeltaOrHandlers === 'function' ? undefined : onDeltaOrHandlers.onProgress
   const onSubagentDelta = typeof onDeltaOrHandlers === 'function' ? undefined : onDeltaOrHandlers.onSubagentDelta
   try {
-    // 闸门只包住钉线程和发出 POST。响应头一到就放行，SSE 正文在闸门外读，避免并行发送被整段流串行化。
-    const resp = await withSessionGate(async () => {
-      if (prepareSession) await prepareSession()
-      return fetch(apiUrl('/v1/chat/messages/stream'), {
-        method: 'POST',
-        headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json', ...auth() },
-        credentials: import.meta.env.VITE_API_BASE_URL ? 'omit' : 'same-origin',
-        body: JSON.stringify({
-          message,
-          client_msg_id: clientMsgId(),
-          attachment_ids: attachmentIds ?? [],
-        }),
-        signal,
-      })
+    const resp = await fetch(apiUrl('/v1/chat/messages/stream'), {
+      method: 'POST',
+      headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json', ...auth() },
+      credentials: import.meta.env.VITE_API_BASE_URL ? 'omit' : 'same-origin',
+      body: JSON.stringify({
+        message,
+        client_msg_id: clientMsgId(),
+        attachment_ids: attachmentIds ?? [],
+        ...(threadId ? { thread_id: threadId } : {}),
+      }),
+      signal,
     })
     if (!resp.ok) {
       let err: any = null
