@@ -4,6 +4,7 @@ import {
   deliveryFromReply,
   linkifyExportFilename,
   parseExportDownloadHref,
+  stripExportBoilerplate,
 } from './delivery'
 import type { AgentTask } from './types'
 
@@ -142,5 +143,14 @@ describe('delivery', () => {
       '已生成文件 **a.xlsx**，可下载。',
     )
     expect(linkifyExportFilename('ok', '', 't1')).toBe('ok')
+  })
+
+  it('剥离导出套话，保留其它说明', () => {
+    expect(stripExportBoilerplate('已生成文件 **报销明细.xlsx**，可下载。', '报销明细.xlsx')).toBe('')
+    expect(stripExportBoilerplate('已生成文件 报销明细.xlsx，可下载。', '报销明细.xlsx')).toBe('')
+    expect(stripExportBoilerplate('文件已生成，可在下方下载。')).toBe('')
+    expect(stripExportBoilerplate('已为你整理好表格，见下方文件。', 'a.xlsx')).toBe(
+      '已为你整理好表格，见下方文件。',
+    )
   })
 })

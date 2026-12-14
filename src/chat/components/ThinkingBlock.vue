@@ -64,10 +64,13 @@ watch(
       :aria-expanded="expanded"
       @click="toggle"
     >
-      <span class="think-pulse" aria-hidden="true">
-        <span class="dot" />
-        <span class="dot" />
-        <span class="dot" />
+      <span class="think-mark" aria-hidden="true">
+        <span v-if="active" class="think-pulse">
+          <span class="dot" />
+          <span class="dot" />
+          <span class="dot" />
+        </span>
+        <span v-else class="think-orb" />
       </span>
       <span class="think-label">{{ label }}</span>
       <span v-if="!expanded && preview" class="think-preview">{{ preview }}</span>
@@ -86,18 +89,8 @@ watch(
 
 <style scoped>
 .think {
-  margin: 0 0 10px;
-  border-radius: 10px;
-  border: 1px solid transparent;
-  background: transparent;
-  transition:
-    background 0.2s var(--ds-ease),
-    border-color 0.2s var(--ds-ease);
-}
-.think.active,
-.think.open {
-  background: linear-gradient(180deg, var(--ds-brand-mist), transparent 120%);
-  border-color: var(--ds-line);
+  margin: 0 0 12px;
+  max-width: 100%;
 }
 .think-head {
   display: flex;
@@ -106,9 +99,9 @@ watch(
   width: 100%;
   border: none;
   background: transparent;
-  padding: 6px 10px;
+  padding: 4px 2px;
   margin: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   cursor: pointer;
   color: var(--ds-muted);
   font-size: 12px;
@@ -118,47 +111,52 @@ watch(
 }
 .think-head:hover {
   color: var(--ds-brand);
-  background: var(--ds-brand-soft);
+}
+.think-head:hover .think-preview {
+  color: var(--ds-body);
+}
+.think-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.think-orb {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ds-brand);
+  opacity: 0.65;
 }
 .think-pulse {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  width: 18px;
-  justify-content: center;
-  flex-shrink: 0;
 }
 .think-pulse .dot {
-  width: 4px;
-  height: 4px;
+  width: 3.5px;
+  height: 3.5px;
   border-radius: 50%;
-  background: var(--ds-muted);
-  opacity: 0.55;
-}
-.think.active .think-pulse .dot {
   background: var(--ds-brand);
+  opacity: 0.45;
   animation: think-bounce 1.15s ease-in-out infinite;
 }
-.think.active .think-pulse .dot:nth-child(2) {
+.think-pulse .dot:nth-child(2) {
   animation-delay: 0.14s;
 }
-.think.active .think-pulse .dot:nth-child(3) {
+.think-pulse .dot:nth-child(3) {
   animation-delay: 0.28s;
 }
-.think:not(.active) .think-pulse .dot:nth-child(2),
-.think:not(.active) .think-pulse .dot:nth-child(3) {
-  display: none;
-}
-.think:not(.active) .think-pulse .dot:first-child {
-  width: 6px;
-  height: 6px;
-  opacity: 0.7;
-  background: var(--ds-brand);
-}
 .think-label {
-  font-weight: 560;
-  letter-spacing: 0.02em;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   flex-shrink: 0;
+  color: inherit;
+}
+.think.active .think-label {
+  color: var(--ds-brand-deep);
 }
 .think-preview {
   flex: 1;
@@ -166,39 +164,41 @@ watch(
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: var(--ds-body);
-  opacity: 0.85;
+  color: var(--ds-muted);
+  font-weight: 400;
+  opacity: 0.9;
 }
 .think-chevron {
-  font-size: 12px;
+  font-size: 11px;
   transition: transform 0.18s var(--ds-ease);
   color: inherit;
   flex-shrink: 0;
   margin-left: auto;
+  opacity: 0.7;
 }
 .think-chevron.open {
   transform: rotate(90deg);
 }
 .think-panel {
-  padding: 0 10px 10px;
+  margin: 2px 0 0;
+  padding: 0 0 0 24px;
+  border-left: 1.5px solid var(--ds-line-strong);
+  margin-left: 7px;
+}
+.think.active .think-panel {
+  border-left-color: rgba(0, 138, 231, 0.35);
 }
 .think-body {
   margin: 0;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid var(--ds-line);
-  color: var(--ds-body);
+  padding: 2px 0 4px 10px;
+  color: var(--ds-muted);
   font-size: 12.5px;
-  line-height: 1.6;
+  line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
-  max-height: min(240px, 40vh);
+  max-height: min(280px, 42vh);
   overflow-y: auto;
-}
-.think.active .think-body {
-  border-color: #cfe6f8;
-  box-shadow: inset 0 0 0 1px rgba(0, 138, 231, 0.04);
+  font-family: ui-sans-serif, var(--ds-font);
 }
 .cursor {
   color: var(--ds-brand);
@@ -222,7 +222,7 @@ watch(
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .think.active .think-pulse .dot,
+  .think-pulse .dot,
   .cursor {
     animation: none;
   }

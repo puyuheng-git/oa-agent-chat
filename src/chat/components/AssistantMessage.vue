@@ -8,7 +8,12 @@ import {
   type ConfirmationPendingData,
   type Reply,
 } from '../api'
-import { exportArtifact, linkifyExportFilename, parseExportDownloadHref } from '../delivery'
+import {
+  exportArtifact,
+  linkifyExportFilename,
+  parseExportDownloadHref,
+  stripExportBoilerplate,
+} from '../delivery'
 import { renderMarkdown, renderMarkdownEnhanced } from '../markdown'
 import { ASSISTANT_AVATAR_ALT, ASSISTANT_AVATAR_URL } from '../../shared/branding'
 import { errorMessage } from '../../shared/http'
@@ -17,7 +22,8 @@ import {
   previewFromArtifact,
   type PreviewFile,
 } from '../preview-file'
-import { confirmSubmitKey, type ChatMessage } from '../types'
+import { confirmSubmitKey, type ArtifactFile, type ChatMessage } from '../types'
+import ArtifactCard from './ArtifactCard.vue'
 import SkillConfirmCard from './SkillConfirmCard.vue'
 import ThinkingBlock from './ThinkingBlock.vue'
 
@@ -46,10 +52,19 @@ const showThinking = computed(
 const subagentActive = computed(() =>
   (props.message.subagentThinking ?? []).some((b) => b.active),
 )
+/** 有导出文件卡时去掉「已生成文件…可下载」套话，避免与卡片重复。 */
+const answerText = computed(() => {
+  const raw = props.message.text || ''
+  if (!exportFile.value) return raw
+  return stripExportBoilerplate(raw, exportFile.value.name)
+})
+
 /** 主思考或子 Agent 思考进行中、且尚无正文时不展示回答区，避免只剩裸光标。 */
 const showAnswer = computed(() => {
-  const t = props.message.text || ''
+  const t = answerText.value
   if (!t && (props.message.thinkingActive || subagentActive.value)) return false
+  // 套话已剥掉且有文件卡时，不再留空回答区
+  if (!t && exportFile.value && !props.message.streaming) return false
   return true
 })
 
@@ -70,7 +85,7 @@ onBeforeUnmount(() => {
 
 watch(
   () =>
-    [props.message.text, props.message.streaming, exportFile.value?.exportTicket, exportFile.value?.name] as const,
+    [answerText.value, props.message.streaming, exportFile.value?.exportTicket, exportFile.value?.name] as const,
   async ([text, streaming, ticket, name], _prev, onCleanup) => {
     const seq = ++renderSeq
     let cancelled = false
@@ -78,6 +93,10 @@ watch(
       cancelled = true
     })
     const raw = text || ''
+    if (!raw) {
+      answerHtml.value = ''
+      return
+    }
     // 有导出票据时，把加粗文件名改成可点链接（替代已移除的交付卡下载按钮）
     const linked = ticket ? linkifyExportFilename(raw, name || '', ticket) : raw
     // 流式中只走同步基础 Markdown，避免半截公式/图把界面卡住
@@ -194,6 +213,22 @@ function onAnswerDblClick(e: MouseEvent) {
         }
   emit('preview-file', preview)
 }
+
+function onExportPreview(file: ArtifactFile) {
+  emit('preview-file', previewFromArtifact(file))
+}
+
+async function onExportDownload(file: ArtifactFile) {
+  if (!file.exportTicket) {
+    ElMessage.info('暂无下载地址')
+    return
+  }
+  try {
+    await downloadExportFile(file.exportTicket, file.name)
+  } catch (err) {
+    ElMessage.error(errorMessage(err))
+  }
+}
 </script>
 
 <template>
@@ -234,6 +269,14 @@ function onAnswerDblClick(e: MouseEvent) {
             class="cursor"
           >▍</span>
         </div>
+
+        <ArtifactCard
+          v-if="exportFile && !message.streaming"
+          :file="exportFile"
+          variant="chat"
+          @preview="onExportPreview"
+          @download="onExportDownload"
+        />
 
         <SkillConfirmCard
           v-if="confirmData && !message.streaming"
@@ -423,10 +466,15 @@ function onAnswerDblClick(e: MouseEvent) {
   color: var(--ds-muted, #667085);
 }
 .md :deep(table) {
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
   border-collapse: collapse;
   margin: 0.5em 0 0.75em;
   font-size: 0.92em;
+}
+.md {
+  overflow-x: auto;
 }
 .md :deep(th),
 .md :deep(td) {

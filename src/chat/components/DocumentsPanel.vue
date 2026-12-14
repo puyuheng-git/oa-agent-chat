@@ -39,6 +39,7 @@ function onSelect(row: ChatDocumentItem) {
       <FilePreviewPanel
         class="preview-wrap"
         :file="previewFile"
+        hide-header
         empty-hint="单击左侧文件以预览"
       />
     </div>

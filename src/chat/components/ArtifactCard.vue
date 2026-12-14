@@ -1,8 +1,17 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { Document, Download, View } from '@element-plus/icons-vue'
 import type { ArtifactFile } from '../types'
 
-const props = defineProps<{ file: ArtifactFile }>()
+const props = withDefaults(
+  defineProps<{
+    file: ArtifactFile
+    /** chat：对话内导出回复；rail：侧栏产物列表 */
+    variant?: 'chat' | 'rail'
+  }>(),
+  { variant: 'rail' },
+)
+
 const emit = defineEmits<{
   preview: [file: ArtifactFile]
   download: [file: ArtifactFile]
@@ -22,36 +31,58 @@ const kindLabel: Record<string, string> = {
   image: '图片',
   generic: '文件',
 }
+
+const statusText = computed(() => {
+  if (props.file.status === 'ready') return '已生成'
+  if (props.file.status === 'generating') return '生成中'
+  return '失败'
+})
+
+const ext = computed(() => {
+  const n = props.file.name || ''
+  const i = n.lastIndexOf('.')
+  return i >= 0 ? n.slice(i + 1).toUpperCase() : (kindLabel[props.file.kind] || 'FILE')
+})
 </script>
 
 <template>
-  <div class="card" @dblclick="onDblClick">
-    <div class="icon"><el-icon :size="20"><Document /></el-icon></div>
+  <div :class="['card', variant]" @dblclick="onDblClick">
+    <div class="icon" aria-hidden="true">
+      <span class="ext">{{ ext.slice(0, 4) }}</span>
+      <el-icon class="doc"><Document /></el-icon>
+    </div>
     <div class="meta">
       <div class="name" :title="file.name">{{ file.name }}</div>
       <div class="sub">
-        {{ kindLabel[file.kind] || '文件' }} · {{ file.sizeLabel }} ·
-        {{ file.status === 'ready' ? '已生成' : file.status === 'generating' ? '生成中' : '失败' }}
+        <span>{{ kindLabel[file.kind] || '文件' }}</span>
+        <span class="dot">·</span>
+        <span>{{ file.sizeLabel }}</span>
+        <span class="dot">·</span>
+        <span :class="['status', file.status]">{{ statusText }}</span>
       </div>
     </div>
     <div class="acts">
       <button
         type="button"
+        class="act"
         title="预览"
         :disabled="!file.previewable"
         @click.stop="emit('preview', file)"
         @dblclick.stop
       >
         <el-icon><View /></el-icon>
+        <span v-if="variant === 'chat'">预览</span>
       </button>
       <button
         type="button"
+        class="act primary"
         title="下载"
         :disabled="file.status !== 'ready'"
         @click.stop="emit('download', file)"
         @dblclick.stop
       >
         <el-icon><Download /></el-icon>
+        <span v-if="variant === 'chat'">下载</span>
       </button>
     </div>
   </div>
@@ -61,68 +92,133 @@ const kindLabel: Record<string, string> = {
 .card {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px;
+  gap: 12px;
+  padding: 10px 12px;
   border: 1px solid var(--ds-line);
   border-radius: 12px;
-  background: linear-gradient(180deg, #fff, #f8fbff);
+  background: #fff;
   margin-bottom: 8px;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition:
+    border-color 0.15s var(--ds-ease),
+    box-shadow 0.15s var(--ds-ease);
+}
+.card.chat {
+  margin: 10px 0 2px;
+  max-width: 420px;
+  padding: 12px 14px;
+  background:
+    linear-gradient(135deg, rgba(0, 138, 231, 0.04), transparent 42%),
+    #fff;
+  box-shadow: var(--ds-shadow);
 }
 .card:hover {
-  border-color: rgba(0, 138, 231, 0.35);
-  box-shadow: 0 8px 18px rgba(0, 138, 231, 0.08);
+  border-color: rgba(0, 138, 231, 0.32);
+  box-shadow: 0 6px 16px rgba(0, 138, 231, 0.07);
 }
 .icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  background: linear-gradient(145deg, #fff, var(--ds-brand-soft));
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: linear-gradient(160deg, #f3f9ff, var(--ds-brand-soft));
   color: var(--ds-brand);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  border: 1px solid var(--ds-line);
+  border: 1px solid rgba(0, 138, 231, 0.14);
+  overflow: hidden;
+}
+.ext {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ds-brand-deep);
+}
+.doc {
+  display: none;
 }
 .meta {
   min-width: 0;
   flex: 1;
 }
 .name {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 650;
   color: var(--ds-title);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.35;
 }
 .sub {
-  font-size: 11px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
   color: var(--ds-muted);
-  margin-top: 2px;
+  margin-top: 3px;
+  line-height: 1.35;
+}
+.sub .dot {
+  opacity: 0.55;
+}
+.status.ready {
+  color: var(--ds-success);
+}
+.status.generating {
+  color: var(--ds-brand);
+}
+.status.failed {
+  color: var(--ds-danger);
 }
 .acts {
   display: flex;
-  gap: 2px;
+  gap: 6px;
+  flex-shrink: 0;
 }
-.acts button {
-  border: none;
+.act {
+  border: 1px solid transparent;
   background: transparent;
   color: var(--ds-muted);
-  width: 30px;
   height: 30px;
-  border-radius: 6px;
+  min-width: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
 }
-.acts button:hover:not(:disabled) {
+.card.rail .act {
+  padding: 0;
+  width: 30px;
+}
+.act:hover:not(:disabled) {
   background: var(--ds-brand-soft);
   color: var(--ds-brand);
+  border-color: rgba(0, 138, 231, 0.18);
 }
-.acts button:disabled {
+.act.primary {
+  background: var(--ds-brand);
+  border-color: var(--ds-brand);
+  color: #fff;
+}
+.act.primary:hover:not(:disabled) {
+  background: var(--ds-brand-hover);
+  border-color: var(--ds-brand-hover);
+  color: #fff;
+}
+.act:disabled {
   opacity: 0.35;
   cursor: not-allowed;
 }
