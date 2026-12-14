@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ArrowDown, ArrowUp, Close, Monitor } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowUp } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import type { AgentTask, ArtifactFile, TaskStep } from '../types'
 import { downloadExportFile } from '../api'
@@ -71,16 +71,6 @@ async function onDownload(file: ArtifactFile) {
 
 <template>
   <div :class="['inspector', { open }]">
-    <div class="head">
-      <div class="title">
-        <el-icon><Monitor /></el-icon>
-        <span>任务进度</span>
-      </div>
-      <button type="button" class="close" aria-label="关闭" @click="emit('update:open', false)">
-        <el-icon><Close /></el-icon>
-      </button>
-    </div>
-
     <div class="scroll">
       <section class="sec">
         <h3>当前任务</h3>
@@ -144,43 +134,6 @@ async function onDownload(file: ArtifactFile) {
   height: 100%;
   min-height: 0;
   background: #fafcfe;
-}
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: var(--ds-header-h);
-  padding: 0 12px 0 16px;
-  border-bottom: 1px solid var(--ds-line);
-  background: #fff;
-  flex-shrink: 0;
-}
-.title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--ds-title);
-}
-.title :deep(.el-icon) {
-  color: var(--ds-brand);
-}
-.close {
-  border: none;
-  background: transparent;
-  color: var(--ds-muted);
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.close:hover {
-  background: var(--ds-brand-soft);
-  color: var(--ds-brand);
 }
 .scroll {
   flex: 1;

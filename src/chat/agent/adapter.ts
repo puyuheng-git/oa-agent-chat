@@ -450,21 +450,24 @@ export class LiveAgentAdapter implements AgentAdapter {
 
   startFromUserMessage(message: string) {
     this.lastSeq = -1
-    this.task = emptyTask(message.slice(0, 28) || '当前任务', false)
+    this.task = emptyTask(taskDisplayName(message), false)
     this.task.status = 'queued'
     this.emit()
   }
 
-  syncFromRun(runStatus: string) {
-    if (!this.task) this.task = emptyTask('当前任务', false)
+  /** taskName：切回会话重建任务时传入用户原话，避免落成「当前任务」占位名 */
+  syncFromRun(runStatus: string, taskName?: string) {
+    if (!this.task) this.task = emptyTask(taskDisplayName(taskName), false)
+    else this.ensureTaskName(taskName)
     this.task.status = mapRunStatus(runStatus)
     this.emit()
   }
 
-  applyProgress(p: RunProgress) {
-    if (!this.task) this.task = emptyTask('当前任务', false)
+  applyProgress(p: RunProgress, taskName?: string) {
+    if (!this.task) this.task = emptyTask(taskDisplayName(taskName), false)
+    else this.ensureTaskName(taskName)
     // 队列早期 progress 可能只有 phase/label，无 run_id；有 run_id 且换轮时重置 seq
-    else if (p.run_id && this.task.id !== p.run_id) this.lastSeq = -1
+    if (p.run_id && this.task.id !== p.run_id) this.lastSeq = -1
     // 残缺快照（排队/worker 起步）常无 seq；缺省则沿用 lastSeq，避免闸门失效
     const seq = typeof p.seq === 'number' && Number.isFinite(p.seq) ? p.seq : this.lastSeq
     if (seq < this.lastSeq) return
@@ -505,7 +508,20 @@ export class LiveAgentAdapter implements AgentAdapter {
     this.emit()
   }
 
+  /** 仅当现名是占位「当前任务」时，用用户原话覆盖 */
+  private ensureTaskName(taskName?: string) {
+    if (!this.task || !taskName?.trim()) return
+    if (this.task.name && this.task.name !== '当前任务') return
+    this.task.name = taskDisplayName(taskName)
+  }
+
   private emit() {
     this.handlers.onTask?.(this.task ? structuredClone(this.task) : null)
   }
+}
+
+function taskDisplayName(message?: string | null): string {
+  const text = (message || '').replace(/\s+/g, ' ').trim()
+  if (!text) return '当前任务'
+  return text.length > 28 ? `${text.slice(0, 28)}…` : text
 }

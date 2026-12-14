@@ -17,21 +17,21 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <header v-if="!embedded" class="header">
+  <header :class="['header', { embedded }]">
     <div class="left">
       <button type="button" class="icon-btn mobile-only" aria-label="菜单" @click="emit('toggle-sidebar')">
         <el-icon :size="20"><Menu /></el-icon>
       </button>
       <div class="titles">
         <strong class="session" :title="sessionTitle || '新会话'">{{ sessionTitle || '新会话' }}</strong>
-        <span class="sub">对话工作区</span>
+        <span class="sub">{{ embedded ? 'OA 智能助手' : '对话工作区' }}</span>
       </div>
     </div>
     <div class="right">
       <button
         type="button"
         class="ghost-btn"
-        :title="inspectorOpen ? '收起任务进度' : '查看任务进度、工具与生成文件'"
+        :title="inspectorOpen ? '收起右侧任务进度' : '打开右侧任务进度、工具与生成文件'"
         @click="emit('toggle-inspector')"
       >
         <el-icon :size="16">
@@ -40,10 +40,11 @@ const emit = defineEmits<{
         </el-icon>
         <span>{{ inspectorOpen ? '收起进度' : '任务进度' }}</span>
       </button>
-      <div class="user" :title="displayName">
+      <div v-if="!embedded" class="user" :title="displayName">
         <span class="avatar">{{ (displayName || '用').slice(0, 1) }}</span>
         <span class="name">{{ displayName || '员工' }}</span>
       </div>
+      <span v-else class="embed-user" :title="displayName">{{ displayName || '员工' }}</span>
     </div>
   </header>
 </template>
@@ -61,6 +62,10 @@ const emit = defineEmits<{
   z-index: 5;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+}
+.header.embedded {
+  height: 44px;
+  padding: 0 12px;
 }
 .left,
 .right {
@@ -88,6 +93,9 @@ const emit = defineEmits<{
 .sub {
   font-size: 12px;
   color: var(--ds-muted);
+}
+.embedded .sub {
+  font-size: 11px;
 }
 .icon-btn,
 .ghost-btn {
@@ -160,6 +168,14 @@ const emit = defineEmits<{
   text-overflow: ellipsis;
   padding-right: 2px;
   font-weight: 550;
+}
+.embed-user {
+  max-width: 72px;
+  font-size: 12px;
+  color: var(--ds-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .mobile-only {
   display: none;

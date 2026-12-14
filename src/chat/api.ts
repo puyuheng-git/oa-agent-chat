@@ -823,6 +823,11 @@ export function getRun(runId: string): Promise<RunResult> {
   return request('GET', `/v1/chat/runs/${encodeURIComponent(runId)}`, undefined, auth())
 }
 
+/** 员工停止本人运行（真正取消后台任务，不仅断开 SSE）。 */
+export function cancelRun(runId: string): Promise<{ run_id: string; run_status: string }> {
+  return request('POST', `/v1/chat/runs/${encodeURIComponent(runId)}/cancel`, {}, auth())
+}
+
 /** 拉取运行进度；204 或无进度 404 返回 null。 */
 export async function getRunProgress(runId: string, afterSeq?: number): Promise<RunProgress | null> {
   const q = afterSeq != null ? `?after_seq=${afterSeq}` : ''

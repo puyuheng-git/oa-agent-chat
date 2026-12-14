@@ -49,6 +49,7 @@ defineProps<{
   pageAgentAvailable?: boolean
   pendingPageAttach?: boolean
   pageAttachLabel?: string
+  editingMessageId?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -65,6 +66,9 @@ const emit = defineEmits<{
   send: []
   stop: []
   example: [text: string]
+  'skill-prompt': [name: string]
+  'edit-user': [msg: ChatMessage]
+  'cancel-edit': []
   regenerate: [msg: ChatMessage]
   confirmResolved: [msg: ChatMessage, reply: Reply]
   approve: [id: string]
@@ -114,7 +118,7 @@ const emit = defineEmits<{
         <SkillsPanel v-else-if="activeNav === 'workspace'" :active="activeNav === 'workspace'" />
         <section v-else-if="activeNav === 'knowledge'" class="nav-placeholder">
           <h2>企业知识库</h2>
-          <p>功能开发中，暂未上线。上线后可在此检索制度、资料等企业知识。</p>
+          <p>即将上线。上线后可在此检索制度、资料等企业知识。</p>
           <button type="button" class="back-chat" @click="emit('update:activeNav', 'conversations')">
             返回对话
           </button>
@@ -136,11 +140,15 @@ const emit = defineEmits<{
             :page-agent-available="pageAgentAvailable"
             :pending-page-attach="pendingPageAttach"
             :page-attach-label="pageAttachLabel"
+            :editing-message-id="editingMessageId"
             @update:input="emit('update:input', $event)"
             @update:attachments="emit('update:attachments', $event)"
             @send="emit('send')"
             @stop="emit('stop')"
             @example="emit('example', $event)"
+            @skill-prompt="emit('skill-prompt', $event)"
+            @edit-user="emit('edit-user', $event)"
+            @cancel-edit="emit('cancel-edit')"
             @regenerate="emit('regenerate', $event)"
             @confirm-resolved="(msg, reply) => emit('confirmResolved', msg, reply)"
             @toggle-page-attach="emit('toggle-page-attach')"

@@ -10,6 +10,7 @@ defineProps<{
 
 const emit = defineEmits<{
   example: [text: string]
+  'skill-prompt': [name: string]
 }>()
 </script>
 
@@ -33,9 +34,18 @@ const emit = defineEmits<{
         。
       </p>
       <div v-if="skillNames.length" class="skills" aria-label="可用能力标签">
-        <span v-for="n in skillNames" :key="n" class="skill" :title="`可用能力：${n}`">{{ n }}</span>
+        <button
+          v-for="n in skillNames"
+          :key="n"
+          type="button"
+          class="skill"
+          :title="`了解并使用：${n}`"
+          @click="emit('skill-prompt', n)"
+        >
+          {{ n }}
+        </button>
       </div>
-      <p v-if="skillNames.length" class="skills-hint">上方为能力标签，可直接提问或点下方示例开始</p>
+      <p v-if="skillNames.length" class="skills-hint">点能力标签了解用法，或点下方示例直接开始</p>
     </div>
 
     <div v-if="examples.length" class="examples">
@@ -105,11 +115,18 @@ const emit = defineEmits<{
 }
 .skill {
   padding: 3px 10px;
+  border: 1px solid transparent;
   border-radius: 999px;
   background: var(--ds-brand-soft);
   color: var(--ds-brand);
   font-size: 12px;
   font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.skill:hover {
+  border-color: rgba(0, 138, 231, 0.35);
+  background: #fff;
 }
 .skills-hint {
   margin: 8px 0 0;

@@ -56,7 +56,7 @@ const workspaceItems: { key: NavKey; label: string; icon: unknown }[] = [
   { key: 'workspace', label: 'Skill 管理', icon: OfficeBuilding },
   { key: 'tasks', label: '任务进度', icon: List },
   { key: 'documents', label: '文档中心', icon: Document },
-  { key: 'knowledge', label: '企业知识库', icon: Collection },
+  { key: 'knowledge', label: '企业知识库（即将上线）', icon: Collection },
 ]
 
 type CollapsedNavKey = NavKey | 'memory'
@@ -70,13 +70,24 @@ function onCollapsedNav(key: CollapsedNavKey) {
   else emit('update:activeNav', key)
 }
 
+function conversationMatchesQuery(c: LocalConversation, q: string): boolean {
+  if (threadDisplayTitle(c.title).toLowerCase().includes(q)) return true
+  // 已加载进内存的消息正文也可搜；未打开过的会话仍只能靠标题
+  for (const m of c.messages || []) {
+    const text = (m.text || '').toLowerCase()
+    if (text && text.includes(q)) return true
+    for (const a of m.attachments || []) {
+      if ((a.name || '').toLowerCase().includes(q)) return true
+    }
+  }
+  return false
+}
+
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
   const base = !q
     ? props.conversations
-    : props.conversations.filter((c) =>
-        threadDisplayTitle(c.title).toLowerCase().includes(q),
-      )
+    : props.conversations.filter((c) => conversationMatchesQuery(c, q))
   return sortConversationsByRunStatus(
     base,
     props.runStatusById ?? {},
@@ -161,7 +172,12 @@ function onConvListScroll(ev: Event) {
 
       <div v-if="!collapsed" class="search">
         <el-icon class="search-ico"><Search /></el-icon>
-        <input v-model="query" type="search" placeholder="搜索历史会话" aria-label="搜索历史会话" />
+          <input
+            v-model="query"
+            type="search"
+            placeholder="搜索标题或已打开会话内容"
+            aria-label="搜索历史会话"
+          />
       </div>
     </div>
 

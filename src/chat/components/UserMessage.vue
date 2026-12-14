@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Document, Download, View } from '@element-plus/icons-vue'
+import { Document, Download, EditPen, View } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { downloadOwnedFile, fetchOwnedFileBlob, isImageAttachment } from '../api'
 import { errorMessage } from '../../shared/http'
@@ -11,7 +11,10 @@ import type { ChatMessage, PendingAttachment } from '../types'
 const COLLAPSED_MAX_PX = Math.round(15 * 1.55 * 8)
 
 const props = defineProps<{ message: ChatMessage }>()
-const emit = defineEmits<{ 'preview-file': [f: PreviewFile] }>()
+const emit = defineEmits<{
+  'preview-file': [f: PreviewFile]
+  edit: []
+}>()
 
 const previewUrls = ref<Record<string, string>>({})
 let previewLoadSeq = 0
@@ -175,47 +178,55 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
-    <div v-else class="bubble">
-      <div
-        v-if="message.text"
-        ref="textEl"
-        class="text"
-        :class="{ collapsed: !expanded, fade: overflow && !expanded }"
-      >{{ message.text }}</div>
-      <button
-        v-if="message.text && overflow"
-        type="button"
-        class="expand-btn"
-        :aria-expanded="expanded"
-        @click="toggleTextExpand"
-      >
-        {{ expanded ? '收起' : '展开全文' }}
-      </button>
-      <div v-if="message.pageAttached" class="page-tag">
-        <span>已附带页面</span>
-        <span v-if="message.pageAttachLabel" class="page-tag-path">{{ message.pageAttachLabel }}</span>
-      </div>
-      <div v-if="message.attachments?.length" class="atts-wrap">
-        <div v-for="a in message.attachments" :key="a.id" class="att-inline">
-          <button
-            v-if="previewUrls[a.id]"
-            type="button"
-            class="img-inline"
-            :title="`预览 ${a.name}`"
-            @click="onPreviewAttachment(a)"
-          >
-            <img :src="previewUrls[a.id]" :alt="a.name" />
-          </button>
-          <span v-else class="att-name" :title="a.name">{{ a.name }}</span>
-          <div class="inline-acts">
-            <button type="button" class="chip-btn light" title="预览" @click="onPreviewAttachment(a)">
-              <el-icon><View /></el-icon>
+    <div v-else class="user-col">
+      <div class="bubble">
+        <div
+          v-if="message.text"
+          ref="textEl"
+          class="text"
+          :class="{ collapsed: !expanded, fade: overflow && !expanded }"
+        >{{ message.text }}</div>
+        <button
+          v-if="message.text && overflow"
+          type="button"
+          class="expand-btn"
+          :aria-expanded="expanded"
+          @click="toggleTextExpand"
+        >
+          {{ expanded ? '收起' : '展开全文' }}
+        </button>
+        <div v-if="message.pageAttached" class="page-tag">
+          <span>已附带页面</span>
+          <span v-if="message.pageAttachLabel" class="page-tag-path">{{ message.pageAttachLabel }}</span>
+        </div>
+        <div v-if="message.attachments?.length" class="atts-wrap">
+          <div v-for="a in message.attachments" :key="a.id" class="att-inline">
+            <button
+              v-if="previewUrls[a.id]"
+              type="button"
+              class="img-inline"
+              :title="`预览 ${a.name}`"
+              @click="onPreviewAttachment(a)"
+            >
+              <img :src="previewUrls[a.id]" :alt="a.name" />
             </button>
-            <button type="button" class="chip-btn light" title="下载" @click="onDownload(a)">
-              <el-icon><Download /></el-icon>
-            </button>
+            <span v-else class="att-name" :title="a.name">{{ a.name }}</span>
+            <div class="inline-acts">
+              <button type="button" class="chip-btn light" title="预览" @click="onPreviewAttachment(a)">
+                <el-icon><View /></el-icon>
+              </button>
+              <button type="button" class="chip-btn light" title="下载" @click="onDownload(a)">
+                <el-icon><Download /></el-icon>
+              </button>
+            </div>
           </div>
         </div>
+      </div>
+      <div v-if="message.text.trim()" class="user-acts">
+        <button type="button" class="edit-btn" title="编辑并重新发送" @click="emit('edit')">
+          <el-icon :size="13"><EditPen /></el-icon>
+          <span>编辑</span>
+        </button>
       </div>
     </div>
   </div>
@@ -229,12 +240,52 @@ onBeforeUnmount(() => {
 .user {
   justify-content: flex-end;
 }
-.bubble {
+.user-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   max-width: min(88%, 760px);
+  gap: 4px;
+}
+.bubble {
+  width: 100%;
   padding: 10px 14px;
   border-radius: 12px 12px 4px 12px;
   background: var(--ds-brand);
   color: #fff;
+}
+.user-acts {
+  display: flex;
+  justify-content: flex-end;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.user-col:hover .user-acts,
+.user-col:focus-within .user-acts {
+  opacity: 1;
+}
+@media (hover: none) {
+  .user-acts {
+    opacity: 1;
+  }
+}
+.edit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ds-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.edit-btn:hover {
+  color: var(--ds-brand);
+  background: var(--ds-brand-soft);
 }
 .text {
   white-space: pre-wrap;

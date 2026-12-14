@@ -256,9 +256,9 @@ async function onExportDownload(file: ArtifactFile) {
           <el-icon><CopyDocument /></el-icon>
           <span>复制</span>
         </button>
-        <button type="button" title="用同一问题再生成一次回答" @click="emit('regenerate')">
+        <button type="button" title="基于同一问题重新生成（替换本轮回答）" @click="emit('regenerate')">
           <el-icon><RefreshRight /></el-icon>
-          <span>换种方式再答</span>
+          <span>重新生成</span>
         </button>
       </div>
     </div>
