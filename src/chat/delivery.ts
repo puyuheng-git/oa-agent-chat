@@ -29,7 +29,7 @@ export function exportArtifact(reply: Reply | undefined): ArtifactFile | null {
   const file = replyDataBlocks(reply?.data).find((b) => b.kind === 'file')
   if (!file || file.kind !== 'file' || !file.ticket) return null
   const size = file.size_bytes
-  const name = file.filename || '导出.xlsx'
+  const name = file.filename || '导出'
   const lower = name.toLowerCase()
   const kind = inferPreviewKind(name)
   const formatLabel = lower.includes('.') ? lower.split('.').pop()!.toUpperCase() : 'FILE'
@@ -66,7 +66,7 @@ export function deliveryFromReply(reply: Reply | undefined): DeliverySummary | n
     return {
       title: data.filename || '文件已生成',
       highlights: [
-        { label: '文件', value: data.filename || '导出.xlsx' },
+        { label: '文件', value: data.filename || '导出' },
         { label: '格式', value: (data.filename || '').split('.').pop()?.toUpperCase() || '文件' },
       ],
       mock: false,

@@ -300,7 +300,7 @@ async function downloadBlob(path: string, filename: string, fallbackName: string
 
 /** 用当前会话下载导出文件。不能 window.open，否则带不上 Bearer（预览仍建议走 fetchExportFileBlob）。 */
 export async function downloadExportFile(exportTicket: string, filename: string): Promise<void> {
-  await downloadBlob(`/v1/chat/exports/${encodeURIComponent(exportTicket)}`, filename, '导出.xlsx')
+  await downloadBlob(`/v1/chat/exports/${encodeURIComponent(exportTicket)}`, filename, '导出')
 }
 
 /** 读取导出文件为 Blob（预览用；带 Bearer，不依赖匿名导出是否已部署）。 */
