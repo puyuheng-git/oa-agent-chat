@@ -19,6 +19,7 @@ import {
   assistantDisplayFields,
   subagentThinkingText,
   pollSettings,
+  cancelRun,
   decideConfirmation,
   sendMessageStream,
   StreamAbortedError,
@@ -97,12 +98,23 @@ let loadFailTimer: number | undefined
 
 const input = ref('')
 const attachments = ref<PendingAttachment[]>([])
+/** 按会话保存未发送草稿，切会话时互不覆盖 */
+type ThreadDraft = {
+  input: string
+  attachments: PendingAttachment[]
+  editingMessageId: string | null
+}
+const draftsByThread = new Map<string, ThreadDraft>()
+/** 编辑某条用户消息后重发：发送时从该条起截断本会话本地消息 */
+const editingMessageId = ref<string | null>(null)
 /** OA 宿主是否加载了 page-agent.js */
 const pageAgentAvailable = ref(false)
 /** 用户已点选「附带当前页」，仅随下一次发送生效一次 */
 const pendingPageAttach = ref(false)
 /** Composer 预览：已选当前页时的菜单路径或标题 */
 const pageAttachLabel = ref('')
+/** 用户点了停止：若 run_id 稍后才到，仍要取消后台 */
+const cancelIntentByThread = new Set<string>()
 
 const sidebarCollapsed = ref(typeof window !== 'undefined' ? window.innerWidth <= 768 : false)
 const inspectorOpen = ref(typeof window !== 'undefined' ? window.innerWidth > 1100 : true)
@@ -147,6 +159,57 @@ const sendingThreadIds = ref<Record<string, boolean>>({})
 const abortByThread = new Map<string, AbortController>()
 const lastRunIdByThread = new Map<string, string>()
 const pollTimersByThread = new Map<string, Set<number>>()
+
+function parkDraft(threadKey: string) {
+  if (!threadKey) return
+  draftsByThread.set(threadKey, {
+    input: input.value,
+    attachments: attachments.value.slice(),
+    editingMessageId: editingMessageId.value,
+  })
+}
+
+function restoreDraft(threadKey: string) {
+  const draft = threadKey ? draftsByThread.get(threadKey) : undefined
+  input.value = draft?.input ?? ''
+  attachments.value = draft?.attachments ? draft.attachments.slice() : []
+  editingMessageId.value = draft?.editingMessageId ?? null
+}
+
+function clearDraft(threadKey: string) {
+  if (!threadKey) return
+  draftsByThread.delete(threadKey)
+}
+
+function runIdForThread(threadKey: string): string {
+  if (!threadKey) return ''
+  if (threadKey === activeConversationId.value && lastRunId.value) return lastRunId.value
+  const stored = lastRunIdByThread.get(threadKey)
+  if (stored) return stored
+  const msgs = conversations.value.find((c) => c.id === threadKey)?.messages ?? []
+  return pickLastRunIdFromMessages(msgs)
+}
+
+async function requestCancelRun(runId: string) {
+  if (!runId || !hasTicket()) return
+  try {
+    await cancelRun(runId)
+  } catch (e) {
+    const status = (e as { status?: number }).status
+    // 已结束 / 已在取消：视为停止成功
+    if (status === 409 || status === 404) return
+    ElMessage.warning(errorMessage(e))
+  }
+}
+
+function rememberRunId(ownerThread: string, runId: string) {
+  if (!ownerThread || !runId) return
+  lastRunIdByThread.set(ownerThread, runId)
+  if (activeConversationId.value === ownerThread) lastRunId.value = runId
+  if (cancelIntentByThread.has(ownerThread)) {
+    void requestCancelRun(runId)
+  }
+}
 /** 当前打开的会话是否在发送/流式/后台 poll 中。 */
 const sending = computed(() => !!sendingThreadIds.value[activeConversationId.value])
 const runStatusById = computed(() => {
@@ -233,18 +296,34 @@ const mockAdapter = new MockAgentAdapter({
   },
 })
 
+/** 取会话里最近一条有内容的用户消息，用于恢复任务标题 */
+function lastUserMessageText(threadKey: string): string {
+  if (!threadKey) return ''
+  const msgs = conversations.value.find((c) => c.id === threadKey)?.messages ?? []
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i]
+    if (m?.role !== 'user') continue
+    const text = (m.text || '').trim()
+    if (text) return text
+    const attName = m.attachments?.[0]?.name?.trim()
+    if (attName) return attName
+    if (m.pageAttached) return m.pageAttachLabel || '附带页面'
+  }
+  return ''
+}
+
 async function syncLiveRunProgress(runId: string, runStatus: string, ownerThread: string) {
-  if (ownerThread) lastRunIdByThread.set(ownerThread, runId)
+  if (ownerThread && runId) rememberRunId(ownerThread, runId)
   if (activeConversationId.value !== ownerThread) return
-  lastRunId.value = runId
+  const taskName = lastUserMessageText(ownerThread)
   try {
     const snap = await getRunProgress(runId)
     if (activeConversationId.value !== ownerThread) return
-    if (snap) liveAdapter.applyProgress(snap)
-    else liveAdapter.syncFromRun(runStatus)
+    if (snap) liveAdapter.applyProgress(snap, taskName)
+    else liveAdapter.syncFromRun(runStatus, taskName)
   } catch {
     if (activeConversationId.value !== ownerThread) return
-    liveAdapter.syncFromRun(runStatus)
+    liveAdapter.syncFromRun(runStatus, taskName)
   }
 }
 
@@ -253,16 +332,17 @@ watch(inspectorOpen, async (open) => {
   const runId = lastRunId.value
   const ownerThread = activeConversationId.value
   if (!runId || !ownerThread) return
+  const taskName = lastUserMessageText(ownerThread)
   try {
     const snap = await getRunProgress(runId)
     if (activeConversationId.value !== ownerThread) return
     if (snap) {
-      liveAdapter.applyProgress(snap)
+      liveAdapter.applyProgress(snap, taskName)
       return
     }
     const r = await getRun(runId)
     if (activeConversationId.value !== ownerThread) return
-    if (r.run_status) liveAdapter.syncFromRun(mapRunStatus(r.run_status))
+    if (r.run_status) liveAdapter.syncFromRun(mapRunStatus(r.run_status), taskName)
   } catch {
     /* 回放失败不打断检查器 */
   }
@@ -791,6 +871,7 @@ function abortEveryThread() {
   for (const id of [...pollTimersByThread.keys()]) stopThreadPolling(id)
   sendingThreadIds.value = {}
   lastRunIdByThread.clear()
+  cancelIntentByThread.clear()
 }
 
 function dropThreadRun(threadId: string) {
@@ -800,6 +881,7 @@ function dropThreadRun(threadId: string) {
   stopThreadPolling(threadId)
   setThreadSending(threadId, false)
   lastRunIdByThread.delete(threadId)
+  cancelIntentByThread.delete(threadId)
 }
 
 function parkActiveThreadView() {
@@ -872,7 +954,7 @@ function pollRun(msg: ChatMessage, ownerThread: string, startedAt = Date.now()) 
         return
       }
       if (r.run_status && activeConversationId.value === ownerThread) {
-        liveAdapter.syncFromRun(mapRunStatus(r.run_status))
+        liveAdapter.syncFromRun(mapRunStatus(r.run_status), lastUserMessageText(ownerThread))
       }
     } catch (e) {
       if ((e as { status?: number }).status === 401) {
@@ -929,7 +1011,7 @@ function clearSentDraft(pending: PendingAttachment[], ownerThread: string) {
   attachments.value = attachments.value.filter((item) => !sent.has(item.id))
 }
 
-async function send(text?: string) {
+async function send(text?: string, opts?: { afterUserMessageId?: string }) {
   const message = (text ?? input.value).trim()
   const pending = attachments.value.slice()
   if (!hasTicket()) return
@@ -942,7 +1024,24 @@ async function send(text?: string) {
   }
   if (!canSendMessage(message, pending.length, false)) return
 
+  const editFromId = editingMessageId.value
+  const reuseUserId = opts?.afterUserMessageId || ''
+  if (editFromId && !reuseUserId) {
+    patchMessagesForThread(ownerThread, (list) => {
+      const idx = list.findIndex((m) => m.id === editFromId)
+      if (idx >= 0) list.splice(idx)
+    })
+    editingMessageId.value = null
+  } else if (reuseUserId) {
+    patchMessagesForThread(ownerThread, (list) => {
+      const idx = list.findIndex((m) => m.id === reuseUserId)
+      if (idx >= 0) list.splice(idx + 1)
+    })
+    editingMessageId.value = null
+  }
+
   setThreadSending(ownerThread, true)
+  cancelIntentByThread.delete(ownerThread)
   // 本轮 run 还没有 id，切走时不要把上一轮 run 当成当前任务
   lastRunIdByThread.delete(ownerThread)
   if (activeConversationId.value === ownerThread) lastRunId.value = ''
@@ -1005,25 +1104,28 @@ async function send(text?: string) {
     const now = Date.now()
     const liveId = uid('msg')
     clearSentDraft(pending, ownerThread)
+    clearDraft(ownerThread)
     patchMessagesForThread(ownerThread, (list) => {
-      if (atts.length) {
-        list.push({
-          id: uid('msg'),
-          role: 'user',
-          text: '',
-          createdAt: now,
-          attachments: atts,
-        })
-      }
-      if (message) {
-        list.push({
-          id: uid('msg'),
-          role: 'user',
-          text: message,
-          createdAt: now + (atts.length ? 1 : 0),
-          pageAttached,
-          pageAttachLabel: pageAttached ? attachedLabel : undefined,
-        })
+      if (!reuseUserId) {
+        if (atts.length) {
+          list.push({
+            id: uid('msg'),
+            role: 'user',
+            text: '',
+            createdAt: now,
+            attachments: atts,
+          })
+        }
+        if (message) {
+          list.push({
+            id: uid('msg'),
+            role: 'user',
+            text: message,
+            createdAt: now + (atts.length ? 1 : 0),
+            pageAttached,
+            pageAttachLabel: pageAttached ? attachedLabel : undefined,
+          })
+        }
       }
       list.push({
         id: liveId,
@@ -1078,10 +1180,9 @@ async function send(text?: string) {
             })
           },
           onProgress: (p) => {
-            if (p.run_id) lastRunIdByThread.set(ownerThread, p.run_id)
+            if (p.run_id) rememberRunId(ownerThread, p.run_id)
             if (activeConversationId.value !== ownerThread) return
-            if (p.run_id) lastRunId.value = p.run_id
-            liveAdapter.applyProgress(p)
+            liveAdapter.applyProgress(p, message || (atts[0]?.name ?? ''))
             const label = typeof p.current_label === 'string' ? p.current_label.trim() : ''
             if (label) {
               patchMessagesForThread(ownerThread, (list) => {
@@ -1097,6 +1198,25 @@ async function send(text?: string) {
         attachmentIds,
         ownerThread,
       )
+      if (r.run_id) rememberRunId(ownerThread, r.run_id)
+      if (cancelIntentByThread.has(ownerThread)) {
+        patchMessagesForThread(ownerThread, (list) => {
+          const m = list.find((item) => item.id === liveId)
+          if (!m) return
+          Object.assign(m, {
+            text: m.text || '已停止本次对话',
+            thinkingActive: false,
+            streaming: false,
+            progressLabel: undefined,
+            reply: { type: 'text', content: m.text || '已停止本次对话', data: null },
+            runId: r.run_id || m.runId,
+          })
+          settleSubagentThinking(m)
+        })
+        if (activeConversationId.value === ownerThread) liveAdapter.syncFromRun('cancelled')
+        cancelIntentByThread.delete(ownerThread)
+        return
+      }
       const finalDisplay = assistantDisplayFields(r.reply.content)
       const streamDisplay = assistantDisplayFields(streamRaw)
       patchMessagesForThread(ownerThread, (list) => {
@@ -1129,6 +1249,8 @@ async function send(text?: string) {
       void loadThreads()
     } catch (e) {
       if (e instanceof StreamAbortedError) {
+        const stoppedRunId = runIdForThread(ownerThread)
+        if (stoppedRunId) void requestCancelRun(stoppedRunId)
         patchMessagesForThread(ownerThread, (list) => {
           const m = list.find((x) => x.id === liveId)
           if (m) {
@@ -1136,11 +1258,13 @@ async function send(text?: string) {
             m.thinkingActive = false
             m.progressLabel = undefined
             settleSubagentThinking(m)
-            if (!m.text && !m.thinking) m.text = '已停止显示'
+            if (!m.text && !m.thinking) m.text = '已停止本次对话'
             m.reply = { type: 'text', content: m.text, data: null }
+            if (stoppedRunId) m.runId = stoppedRunId
           }
         })
-        if (activeConversationId.value === ownerThread) liveAdapter.stop()
+        if (activeConversationId.value === ownerThread) liveAdapter.syncFromRun('cancelled')
+        cancelIntentByThread.delete(ownerThread)
         return
       }
       const status = (e as { status?: number }).status
@@ -1176,13 +1300,35 @@ function stop() {
     liveAdapter.stop()
     return
   }
+  cancelIntentByThread.add(id)
+  const runId = runIdForThread(id)
+  if (runId) void requestCancelRun(runId)
   const ctrl = abortByThread.get(id)
-  if (ctrl) ctrl.abort()
-  else {
+  if (ctrl) {
+    // 流式中：abort 后由 StreamAbortedError 分支收尾文案
+    ctrl.abort()
+  } else {
     stopThreadPolling(id)
     setThreadSending(id, false)
+    patchMessagesForThread(id, (list) => {
+      for (let i = list.length - 1; i >= 0; i--) {
+        const m = list[i]
+        if (m?.role !== 'assistant') continue
+        if (m.streaming || m.reply?.type === 'pending' || !m.text) {
+          m.streaming = false
+          m.thinkingActive = false
+          m.progressLabel = undefined
+          settleSubagentThinking(m)
+          if (!m.text) m.text = '已停止本次对话'
+          m.reply = { type: 'text', content: m.text || '已停止本次对话', data: null }
+          if (runId) m.runId = runId
+        }
+        break
+      }
+    })
+    cancelIntentByThread.delete(id)
   }
-  liveAdapter.stop()
+  if (activeConversationId.value === id) liveAdapter.syncFromRun('cancelled')
 }
 
 /** 静默清理已确认空白对话，防止堆积空会话。 */
@@ -1210,11 +1356,12 @@ async function newChat() {
   if (reusable) {
     viewGen += 1
     loadingMessages.value = false
-    input.value = ''
     parkActiveThreadView()
     activeNav.value = 'conversations'
     if (reusable.id === activeConversationId.value) {
       threadId.value = reusable.id
+      input.value = ''
+      editingMessageId.value = null
       unparkThreadView(reusable.id)
       if (sendingThreadIds.value[reusable.id] && lastRunId.value) {
         void syncLiveRunProgress(lastRunId.value, 'running', reusable.id)
@@ -1233,9 +1380,10 @@ async function newChat() {
     const c = convFromThread(t)
     c.historyLoaded = true
     conversations.value = [c, ...conversations.value.filter((x) => x.id !== t.thread_id)]
+    parkDraft(activeConversationId.value)
     parkActiveThreadView()
     activeConversationId.value = t.thread_id
-    input.value = ''
+    restoreDraft(t.thread_id)
     activeNav.value = 'conversations'
     ElMessage.success('已新建对话')
   } catch (e) {
@@ -1253,10 +1401,12 @@ async function selectConversation(id: string) {
   chatPreviewFile.value = null
   attentionById.value = clearThreadAttention(attentionById.value, id)
   const previousId = activeConversationId.value
+  parkDraft(previousId)
   parkActiveThreadView()
   const gen = ++viewGen
   activeNav.value = 'conversations'
   activeConversationId.value = id
+  restoreDraft(id)
   unparkThreadView(id)
   const messagesP = loadMessagesForThread(id, gen)
   try {
@@ -1265,7 +1415,9 @@ async function selectConversation(id: string) {
     threadId.value = sw.thread_id
   } catch (e) {
     if (gen !== viewGen) return
+    parkDraft(id)
     activeConversationId.value = previousId
+    restoreDraft(previousId)
     unparkThreadView(previousId)
     loadingMessages.value = false
     const status = (e as { status?: number }).status
@@ -1341,15 +1493,15 @@ async function removeConversation(id: string) {
 }
 
 function onNav(key: NavKey) {
-  activeNav.value = key
   if (key === 'tasks') {
+    // 任务进度统一落在对话区右侧栏，不离开当前会话
+    activeNav.value = 'conversations'
     inspectorOpen.value = true
     railMode.value = 'task'
-    ElMessage.info('任务进度、工具与文件见右侧「任务进度」')
-  } else if (key === 'documents' || key === 'conversations' || key === 'workspace') {
-    // documents / conversations / Skill 管理 已有完整面板
+    return
   }
-  // knowledge 等占位页由 AppLayout 展示说明，不再弹 Toast
+  activeNav.value = key
+  // documents / conversations / workspace / knowledge 由 AppLayout 展示
 }
 
 async function onApprove(id: string) {
@@ -1370,16 +1522,39 @@ async function onReject(id: string) {
   }
 }
 
+function onEditUserMessage(msg: ChatMessage) {
+  if (msg.role !== 'user' || !msg.text.trim()) return
+  input.value = msg.text
+  editingMessageId.value = msg.id
+}
+
 function onRegenerate(msg: ChatMessage) {
+  if (sending.value) {
+    ElMessage.info('正在生成中，请先停止或等待完成')
+    return
+  }
   const idx = messages.value.findIndex((m) => m.id === msg.id)
   if (idx <= 0) return
   for (let i = idx - 1; i >= 0; i--) {
     const prev = messages.value[i]
     if (prev?.role === 'user' && prev.text.trim()) {
-      send(prev.text)
+      void send(prev.text, { afterUserMessageId: prev.id })
       return
     }
   }
+}
+
+function onCancelEdit() {
+  editingMessageId.value = null
+}
+
+function onSkillPrompt(name: string) {
+  const tip = `我想使用「${name}」能力，请告诉我可以怎么用`
+  if (sending.value) {
+    input.value = tip
+    return
+  }
+  void send(tip)
 }
 
 function threadIdForMessage(msgId: string): string {
@@ -1546,6 +1721,7 @@ defineExpose({
       :page-agent-available="pageAgentAvailable"
       :pending-page-attach="pendingPageAttach"
       :page-attach-label="pageAttachLabel"
+      :editing-message-id="editingMessageId"
       @update:sidebar-collapsed="sidebarCollapsed = $event"
       @update:memory-open="memoryOpen = $event"
       @open-memory="memoryOpen = true"
@@ -1563,6 +1739,9 @@ defineExpose({
       @send="send()"
       @stop="stop"
       @example="send"
+      @skill-prompt="onSkillPrompt"
+      @edit-user="onEditUserMessage"
+      @cancel-edit="onCancelEdit"
       @regenerate="onRegenerate"
       @confirm-resolved="onConfirmResolved"
       @toggle-page-attach="togglePageAttach"

@@ -24,6 +24,7 @@ const props = defineProps<{
   pageAgentAvailable?: boolean
   pendingPageAttach?: boolean
   pageAttachLabel?: string
+  editingMessageId?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -32,6 +33,9 @@ const emit = defineEmits<{
   send: []
   stop: []
   example: [text: string]
+  'skill-prompt': [name: string]
+  'edit-user': [msg: ChatMessage]
+  'cancel-edit': []
   regenerate: [msg: ChatMessage]
   confirmResolved: [msg: ChatMessage, reply: Reply]
   'toggle-page-attach': []
@@ -87,6 +91,8 @@ function onDrop(e: DragEvent) {
       :skill-names="skillNames"
       :chat-enabled="chatEnabled"
       @example="emit('example', $event)"
+      @skill-prompt="emit('skill-prompt', $event)"
+      @edit-user="emit('edit-user', $event)"
       @regenerate="emit('regenerate', $event)"
       @confirm-resolved="(msg, reply) => emit('confirmResolved', msg, reply)"
       @preview-file="emit('preview-file', $event)"
@@ -100,10 +106,12 @@ function onDrop(e: DragEvent) {
       :page-agent-available="pageAgentAvailable"
       :pending-page-attach="pendingPageAttach"
       :page-attach-label="pageAttachLabel"
+      :editing="!!editingMessageId"
       @update:model-value="emit('update:input', $event)"
       @update:attachments="emit('update:attachments', $event)"
       @send="emit('send')"
       @stop="emit('stop')"
+      @cancel-edit="emit('cancel-edit')"
       @toggle-page-attach="emit('toggle-page-attach')"
     />
   </section>

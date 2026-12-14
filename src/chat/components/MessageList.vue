@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ArrowDown, Stamp } from '@element-plus/icons-vue'
 import { ASSISTANT_AVATAR_ALT, ASSISTANT_AVATAR_URL } from '../../shared/branding'
 import UserMessage from './UserMessage.vue'
 import AssistantMessage from './AssistantMessage.vue'
@@ -11,6 +12,7 @@ import type { ChatMessage } from '../types'
 
 const TURN_RAIL_MIN = 3
 const PREVIEW_MAX = 24
+const NEAR_BOTTOM_PX = 96
 
 type TurnNavItem = {
   id: string
@@ -30,6 +32,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   example: [text: string]
+  'skill-prompt': [name: string]
+  'edit-user': [msg: ChatMessage]
   regenerate: [msg: ChatMessage]
   confirmResolved: [msg: ChatMessage, reply: Reply]
   'preview-file': [f: PreviewFile]
@@ -37,6 +41,8 @@ const emit = defineEmits<{
 
 const listEl = ref<HTMLElement | null>(null)
 const activeTurnId = ref<string | null>(null)
+const stickToBottom = ref(true)
+const showJumpBottom = ref(false)
 let turnObserver: IntersectionObserver | null = null
 let suppressAutoScrollUntil = 0
 
@@ -65,10 +71,38 @@ const userTurns = computed<TurnNavItem[]>(() =>
 
 const showTurnRail = computed(() => userTurns.value.length >= TURN_RAIL_MIN)
 
-async function scrollToBottom(smooth = true) {
-  if (Date.now() < suppressAutoScrollUntil) return
+const pendingConfirmId = computed(() => {
+  for (let i = props.messages.length - 1; i >= 0; i--) {
+    const m = props.messages[i]
+    if (m?.role === 'assistant' && m.reply?.type === 'confirmation_pending') return m.id
+  }
+  return ''
+})
+
+function measureNearBottom() {
+  const el = listEl.value
+  if (!el) return true
+  return el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX
+}
+
+function onListScroll() {
+  const near = measureNearBottom()
+  stickToBottom.value = near
+  showJumpBottom.value = !near && props.messages.length > 0
+}
+
+async function scrollToBottom(smooth = true, force = false) {
+  if (!force && Date.now() < suppressAutoScrollUntil) return
+  if (!force && !stickToBottom.value) return
   await nextTick()
   listEl.value?.scrollTo({ top: listEl.value.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+  stickToBottom.value = true
+  showJumpBottom.value = false
+}
+
+function jumpToBottom() {
+  stickToBottom.value = true
+  void scrollToBottom(true, true)
 }
 
 function disconnectTurnObserver() {
@@ -115,8 +149,15 @@ async function scrollToTurn(id: string) {
   const el = root.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(id)}"]`)
   if (!el) return
   activeTurnId.value = id
+  stickToBottom.value = false
   suppressAutoScrollUntil = Date.now() + 900
   el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  showJumpBottom.value = true
+}
+
+function jumpToConfirm() {
+  if (!pendingConfirmId.value) return
+  void scrollToTurn(pendingConfirmId.value)
 }
 
 watch(
@@ -141,6 +182,7 @@ watch(
       !!prev &&
       next[1] === prev[1] &&
       (next[2] !== prev[2] || next[3] !== prev[3] || next[4] !== prev[4] || next[5] !== prev[5])
+    if (appended) stickToBottom.value = true
     void scrollToBottom(appended || streamed || !!next[6])
   },
 )
@@ -157,7 +199,8 @@ watch(
 )
 
 onMounted(() => {
-  void scrollToBottom(false)
+  stickToBottom.value = true
+  void scrollToBottom(false, true)
   void setupTurnObserver()
 })
 
@@ -165,7 +208,7 @@ onBeforeUnmount(() => {
   disconnectTurnObserver()
 })
 
-defineExpose({ scrollToBottom, scrollToTurn })
+defineExpose({ scrollToBottom, scrollToTurn, jumpToBottom })
 </script>
 
 <template>
@@ -176,7 +219,16 @@ defineExpose({ scrollToBottom, scrollToTurn })
       :active-id="activeTurnId"
       @select="scrollToTurn"
     />
-    <main ref="listEl" class="messages">
+    <button
+      v-if="pendingConfirmId"
+      type="button"
+      class="confirm-jump"
+      @click="jumpToConfirm"
+    >
+      <el-icon :size="14"><Stamp /></el-icon>
+      有待确认操作，点击查看
+    </button>
+    <main ref="listEl" class="messages" @scroll.passive="onListScroll">
       <div class="column" :class="{ 'with-rail': showTurnRail }">
         <p v-if="loading && !messages.length" class="opening">正在打开会话…</p>
         <WelcomeScreen
@@ -186,6 +238,7 @@ defineExpose({ scrollToBottom, scrollToTurn })
           :skill-names="skillNames"
           :chat-enabled="chatEnabled"
           @example="emit('example', $event)"
+          @skill-prompt="emit('skill-prompt', $event)"
         />
 
         <template v-else>
@@ -199,6 +252,7 @@ defineExpose({ scrollToBottom, scrollToTurn })
             <UserMessage
               v-if="m.role === 'user'"
               :message="m"
+              @edit="emit('edit-user', m)"
               @preview-file="emit('preview-file', $event)"
             />
             <AssistantMessage
@@ -220,6 +274,16 @@ defineExpose({ scrollToBottom, scrollToTurn })
         </template>
       </div>
     </main>
+    <button
+      v-if="showJumpBottom"
+      type="button"
+      class="jump-bottom"
+      aria-label="回到底部"
+      @click="jumpToBottom"
+    >
+      <el-icon :size="16"><ArrowDown /></el-icon>
+      回到底部
+    </button>
   </div>
 </template>
 
@@ -253,6 +317,53 @@ defineExpose({ scrollToBottom, scrollToTurn })
 }
 .msg-anchor {
   scroll-margin-top: 12px;
+}
+.confirm-jump {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid #f9dbaf;
+  border-radius: 999px;
+  background: #fff7ed;
+  color: #b54708;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(180, 83, 9, 0.12);
+}
+.confirm-jump:hover {
+  background: #ffedd5;
+}
+.jump-bottom {
+  position: absolute;
+  right: 20px;
+  bottom: 16px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--ds-line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ds-title);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(16, 32, 56, 0.12);
+}
+.jump-bottom:hover {
+  border-color: rgba(0, 138, 231, 0.35);
+  color: var(--ds-brand);
+  background: var(--ds-brand-soft);
 }
 .thinking {
   display: flex;
@@ -316,6 +427,10 @@ defineExpose({ scrollToBottom, scrollToTurn })
 @media (max-width: 720px) {
   .column.with-rail {
     padding-left: 18px;
+  }
+  .jump-bottom {
+    right: 12px;
+    bottom: 12px;
   }
 }
 </style>

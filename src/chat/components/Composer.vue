@@ -26,12 +26,15 @@ const props = defineProps<{
   pendingPageAttach?: boolean
   /** 当前页菜单路径预览；空则回退「当前 OA 页面」 */
   pageAttachLabel?: string
+  /** 正在编辑历史用户消息 */
+  editing?: boolean
 }>()
 
 const emit = defineEmits<{
   'update:modelValue': [v: string]
   send: []
   stop: []
+  'cancel-edit': []
   'update:attachments': [items: PendingAttachment[]]
   'toggle-page-attach': []
 }>()
@@ -40,6 +43,8 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const textInput = ref<InputInstance | null>(null)
 const focused = ref(false)
 const canSend = computed(() => canSendMessage(props.modelValue, props.attachments.length, props.sending))
+const charCount = computed(() => props.modelValue.length)
+const showCharCount = computed(() => focused.value || charCount.value > 0 || props.maxChars < 100000)
 
 watch(
   () => props.sending,
@@ -128,11 +133,15 @@ function removeAtt(id: string) {
     <div class="composer-inner">
       <AttachmentList :items="attachments" :uploading="sending" @remove="removeAtt" />
       <p v-if="attachHint" class="attach-status">{{ attachHint }}</p>
+      <p v-if="editing" class="edit-status">
+        <span>正在编辑历史消息，发送后将从该条起重新生成回答</span>
+        <button type="button" class="cancel-page" @click="emit('cancel-edit')">取消编辑</button>
+      </p>
       <p v-if="pendingPageAttach" class="page-attach-status">
         <span>下次发送将附带页面：{{ pageAttachLabel || '当前 OA 页面' }}</span>
         <button type="button" class="cancel-page" @click="emit('toggle-page-attach')">取消附带</button>
       </p>
-      <div :class="['box', { focused, sending }]">
+      <div :class="['box', { focused, sending, editing }]">
         <el-input
           ref="textInput"
           :model-value="modelValue"
@@ -140,7 +149,6 @@ function removeAtt(id: string) {
           :autosize="{ minRows: 1, maxRows: 5 }"
           :maxlength="maxChars"
           :placeholder="placeholder || '描述你的工作任务…（Enter 发送，Shift+Enter 换行）'"
-          :disabled="sending"
           resize="none"
           @update:model-value="emit('update:modelValue', $event)"
           @keydown="onKeydown"
@@ -165,17 +173,20 @@ function removeAtt(id: string) {
               <span>当前页</span>
             </button>
             <input ref="fileInput" type="file" multiple class="hidden" :accept="ACCEPT" @change="onFiles" />
+            <span v-if="showCharCount" class="char-count" :class="{ warn: charCount > maxChars * 0.9 }">
+              {{ charCount.toLocaleString() }} / {{ maxChars.toLocaleString() }}
+            </span>
           </div>
           <div class="right">
             <button
               v-if="sending"
               type="button"
               class="stop-btn"
-              aria-label="停止显示本次回复"
+              aria-label="停止本次对话"
               @click="emit('stop')"
             >
               <el-icon><VideoPause /></el-icon>
-              停止显示
+              停止
             </button>
             <button
               type="button"
@@ -186,12 +197,12 @@ function removeAtt(id: string) {
               @click="emit('send')"
             >
               <el-icon><Promotion /></el-icon>
-              发送
+              {{ editing ? '重新发送' : '发送' }}
             </button>
           </div>
         </div>
       </div>
-      <p v-if="sending" class="hint">点「停止显示」可结束本页展示；后台若仍在跑，完成后会写入本会话。</p>
+      <p v-if="sending" class="hint">点「停止」将取消本次对话，后台任务也会停止。</p>
       <p v-else-if="pageAgentAvailable && !pendingPageAttach" class="hint">
         可点「当前页」附带正在看的 OA 页面。内容仅基于你的员工身份与权限；敏感操作需独立审批。
       </p>
@@ -220,6 +231,7 @@ function removeAtt(id: string) {
   border-radius: 6px;
   padding: 5px 10px;
 }
+.edit-status,
 .page-attach-status {
   margin: 0 0 8px;
   font-size: 12px;
@@ -240,6 +252,7 @@ function removeAtt(id: string) {
   font-size: 12px;
   font-weight: 600;
   padding: 0;
+  flex-shrink: 0;
 }
 .tool-btn.active {
   background: var(--ds-brand-soft);
@@ -255,6 +268,9 @@ function removeAtt(id: string) {
 .box.focused {
   border-color: rgba(0, 138, 231, 0.45);
   background: #fff;
+}
+.box.editing {
+  border-color: rgba(0, 138, 231, 0.55);
 }
 .box :deep(.el-textarea__inner) {
   box-shadow: none !important;
@@ -283,6 +299,16 @@ function removeAtt(id: string) {
   align-items: center;
   gap: 4px;
   flex-wrap: wrap;
+}
+.char-count {
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--ds-muted);
+  font-variant-numeric: tabular-nums;
+}
+.char-count.warn {
+  color: var(--ds-warning);
+  font-weight: 600;
 }
 .tool-btn {
   height: 30px;
@@ -345,6 +371,9 @@ function removeAtt(id: string) {
 
 @media (max-width: 560px) {
   .tool-btn span {
+    display: none;
+  }
+  .char-count {
     display: none;
   }
 }

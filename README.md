@@ -466,6 +466,7 @@ Idempotency-Key: <uuid>    # 非 GET 写请求，每次新建
 | `POST` | `/v1/chat/messages/stream` | **主路径** SSE：`delta` / `done` / `error` |
 | `POST` | `/v1/chat/attachments` | 发送前整批上传；字段名 `files`；返回 `file_id` 等 |
 | `GET` | `/v1/chat/runs/{run_id}` | `pending` / 转人工后轮询 |
+| `POST` | `/v1/chat/runs/{run_id}/cancel` | 员工停止本人运行（真正取消后台任务） |
 | `GET/POST/PATCH/DELETE` | `/v1/chat/threads...` | 线程列表、新建、历史、重命名/归档、删除 |
 | `GET/DELETE` | `/v1/chat/memory...` | 记忆列表、单删、清空（`confirm=true`） |
 | `GET` | `/v1/chat/exports/{ticket}` | 导出文件下载（须带 Bearer，不能 `window.open`） |
