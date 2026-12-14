@@ -227,8 +227,8 @@ async function onPreviewDownload() {
   height: 100%;
   min-height: 0;
   flex-shrink: 0;
-  background: #fafcfe;
-  border-left: 1px solid var(--ds-line);
+  background: transparent;
+  border-left: 1px solid rgba(220, 230, 241, 0.75);
 }
 .rail--resizing {
   transition: none;
@@ -274,8 +274,10 @@ async function onPreviewDownload() {
   flex-shrink: 0;
   height: 44px;
   padding: 0 8px 0 48px;
-  border-bottom: 1px solid var(--ds-line);
-  background: #fff;
+  border-bottom: 1px solid rgba(220, 230, 241, 0.75);
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
   z-index: 4;
 }
 .rail-chrome-main {

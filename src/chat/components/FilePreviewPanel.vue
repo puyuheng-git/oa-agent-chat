@@ -233,7 +233,7 @@ defineExpose({ download: onDownload })
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--ds-page);
+  background: transparent;
 }
 .head {
   display: flex;
@@ -241,9 +241,11 @@ defineExpose({ download: onDownload })
   justify-content: space-between;
   gap: 12px;
   padding: 16px 16px 12px;
-  border-bottom: 1px solid var(--ds-line);
+  border-bottom: 1px solid rgba(220, 230, 241, 0.75);
   flex-shrink: 0;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
 }
 .titles {
   min-width: 0;

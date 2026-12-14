@@ -462,14 +462,17 @@ function onConvListScroll(ev: Event) {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  font-family: var(--ds-font-display);
   font-weight: 800;
   font-size: 15px;
   box-shadow: 0 4px 14px rgba(0, 60, 120, 0.18);
   transition: transform 0.28s var(--ds-ease), box-shadow 0.28s var(--ds-ease);
+  animation: logo-pulse 4.8s ease-in-out infinite;
 }
 .logo:hover {
   transform: translateY(-1px) scale(1.04);
   box-shadow: 0 8px 18px rgba(0, 60, 120, 0.22);
+  animation: none;
 }
 .brand-text {
   display: flex;
@@ -480,13 +483,23 @@ function onConvListScroll(ev: Event) {
   animation: fade-rise 0.35s var(--ds-ease) both;
 }
 .brand-text strong {
-  font-size: 14px;
+  font-family: var(--ds-font-display);
+  font-size: 15px;
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
 }
 .brand-text span {
   font-size: 12px;
   opacity: 0.85;
+}
+@keyframes logo-pulse {
+  0%,
+  100% {
+    box-shadow: 0 4px 14px rgba(0, 60, 120, 0.18);
+  }
+  50% {
+    box-shadow: 0 6px 20px rgba(255, 255, 255, 0.22), 0 4px 16px rgba(0, 60, 120, 0.22);
+  }
 }
 
 .sidebar-top {
@@ -966,7 +979,8 @@ function onConvListScroll(ev: Event) {
   .shine,
   .nav-dot,
   .brand-text,
-  .run-running {
+  .run-running,
+  .logo {
     animation: none !important;
   }
   .sidebar,

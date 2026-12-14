@@ -50,10 +50,11 @@ const emit = defineEmits<{
 
     <div v-if="examples.length" class="examples">
       <button
-        v-for="ex in examples.slice(0, 4)"
+        v-for="(ex, i) in examples.slice(0, 4)"
         :key="ex"
         type="button"
         class="chip"
+        :style="{ '--i': i }"
         @click="emit('example', ex)"
       >
         {{ ex }}
@@ -66,11 +67,11 @@ const emit = defineEmits<{
 .welcome {
   max-width: var(--ds-chat-max);
   margin: 0 auto;
-  padding: 28px 4px 8px;
+  padding: 36px 4px 12px;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-height: min(52vh, 420px);
+  min-height: min(56vh, 460px);
 }
 .hero {
   text-align: center;
@@ -85,13 +86,16 @@ const emit = defineEmits<{
   display: block;
   background: #fff;
   box-shadow: 0 6px 18px rgba(0, 138, 231, 0.12);
+  animation: rise 0.55s var(--ds-ease-spring) both;
 }
 .title {
   margin: 0 0 8px;
+  font-family: var(--ds-font-display);
   font-size: 20px;
   font-weight: 700;
   color: var(--ds-title);
   line-height: 1.35;
+  animation: rise 0.55s var(--ds-ease) 0.08s both;
 }
 .subtitle {
   margin: 0 auto;
@@ -99,12 +103,14 @@ const emit = defineEmits<{
   font-size: 14px;
   line-height: 1.55;
   color: var(--ds-body);
+  animation: rise 0.55s var(--ds-ease) 0.12s both;
 }
 .hello {
   margin: 10px 0 0;
   font-size: 13px;
   color: var(--ds-muted);
   line-height: 1.5;
+  animation: rise 0.55s var(--ds-ease) 0.16s both;
 }
 .skills {
   display: flex;
@@ -112,26 +118,30 @@ const emit = defineEmits<{
   gap: 6px;
   justify-content: center;
   margin-top: 12px;
+  animation: rise 0.55s var(--ds-ease) 0.2s both;
 }
 .skill {
-  padding: 3px 10px;
+  padding: 4px 11px;
   border: 1px solid transparent;
-  border-radius: 999px;
-  background: var(--ds-brand-soft);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.72);
   color: var(--ds-brand);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
+  backdrop-filter: blur(8px);
+  transition: border-color 0.18s, background 0.18s, transform 0.18s var(--ds-ease);
 }
 .skill:hover {
   border-color: rgba(0, 138, 231, 0.35);
   background: #fff;
+  transform: translateY(-1px);
 }
 .skills-hint {
   margin: 8px 0 0;
   font-size: 12px;
   color: var(--ds-muted);
+  animation: rise 0.55s var(--ds-ease) 0.24s both;
 }
 .examples {
   display: grid;
@@ -140,8 +150,8 @@ const emit = defineEmits<{
   margin-top: 20px;
 }
 .chip {
-  border: 1px solid var(--ds-line);
-  background: #fff;
+  border: 1px solid rgba(214, 226, 239, 0.9);
+  background: rgba(255, 255, 255, 0.78);
   color: var(--ds-title);
   padding: 12px 14px;
   border-radius: var(--ds-radius);
@@ -149,12 +159,29 @@ const emit = defineEmits<{
   cursor: pointer;
   line-height: 1.45;
   text-align: left;
-  transition: border-color 0.15s, color 0.15s, background 0.15s;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: border-color 0.18s, color 0.18s, background 0.18s, transform 0.2s var(--ds-ease),
+    box-shadow 0.2s;
+  animation: rise 0.5s var(--ds-ease) calc(0.28s + var(--i, 0) * 0.05s) both;
 }
 .chip:hover {
-  border-color: rgba(0, 138, 231, 0.4);
-  background: var(--ds-brand-soft);
+  border-color: rgba(0, 138, 231, 0.45);
+  background: #fff;
   color: var(--ds-brand);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(0, 117, 199, 0.1);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @media (max-width: 560px) {
@@ -164,6 +191,18 @@ const emit = defineEmits<{
   .welcome {
     min-height: auto;
     padding-top: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar,
+  .title,
+  .subtitle,
+  .hello,
+  .skills,
+  .skills-hint,
+  .chip {
+    animation: none !important;
   }
 }
 </style>

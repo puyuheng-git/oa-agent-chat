@@ -108,6 +108,12 @@ function onNewChat() {
       },
     ]"
   >
+    <div class="atmosphere" aria-hidden="true">
+      <span class="blob blob-a" />
+      <span class="blob blob-b" />
+      <span class="blob blob-c" />
+      <span class="grain" />
+    </div>
     <ConversationSidebar
       v-if="!chatOnly() || !sidebarCollapsed"
       :collapsed="chatOnly() ? false : sidebarCollapsed"
@@ -211,16 +217,65 @@ function onNewChat() {
 
 <style scoped>
 .layout {
+  position: relative;
   display: flex;
   height: 100vh;
   width: 100%;
   overflow: hidden;
-  background:
-    radial-gradient(1200px 480px at 12% -10%, rgba(0, 138, 231, 0.08), transparent 60%),
-    radial-gradient(900px 420px at 88% 0%, rgba(0, 117, 199, 0.05), transparent 55%),
-    var(--ds-page);
+  background: var(--ds-page);
+  isolation: isolate;
+}
+.atmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(48px);
+  opacity: 0.55;
+  will-change: transform;
+  animation: blob-drift 22s var(--ds-ease) infinite alternate;
+}
+.blob-a {
+  width: min(62vw, 720px);
+  height: min(42vw, 480px);
+  top: -12%;
+  left: 18%;
+  background: radial-gradient(circle, rgba(0, 156, 240, 0.28) 0%, transparent 70%);
+}
+.blob-b {
+  width: min(48vw, 560px);
+  height: min(36vw, 420px);
+  top: 8%;
+  right: -8%;
+  background: radial-gradient(circle, rgba(0, 95, 163, 0.16) 0%, transparent 68%);
+  animation-duration: 28s;
+  animation-delay: -6s;
+}
+.blob-c {
+  width: min(40vw, 420px);
+  height: min(40vw, 420px);
+  bottom: -18%;
+  left: 36%;
+  background: radial-gradient(circle, rgba(120, 196, 255, 0.2) 0%, transparent 70%);
+  animation-duration: 26s;
+  animation-delay: -12s;
+}
+.grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  mix-blend-mode: multiply;
 }
 .main {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -238,7 +293,7 @@ function onNewChat() {
   gap: 8px;
   padding: 32px 24px;
   text-align: center;
-  background: var(--ds-page);
+  background: transparent;
 }
 .nav-placeholder h2 {
   margin: 0;
@@ -289,6 +344,14 @@ function onNewChat() {
     transform: translateX(0);
   }
 }
+@keyframes blob-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(28px, 36px, 0) scale(1.08);
+  }
+}
 
 @media (max-width: 768px) {
   .mobile-backdrop {
@@ -332,7 +395,8 @@ function onNewChat() {
 
 @media (prefers-reduced-motion: reduce) {
   .main,
-  .mobile-backdrop {
+  .mobile-backdrop,
+  .blob {
     animation: none;
   }
 }

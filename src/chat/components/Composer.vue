@@ -214,14 +214,16 @@ function removeAtt(id: string) {
 <style scoped>
 .composer {
   flex-shrink: 0;
-  padding: 0 20px 12px;
-  border-top: 1px solid var(--ds-line);
-  background: #fff;
+  padding: 0 20px 14px;
+  border-top: 1px solid rgba(220, 230, 241, 0.7);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.72) 40%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 .composer-inner {
   max-width: var(--ds-chat-max);
   margin: 0 auto;
-  padding-top: 10px;
+  padding-top: 12px;
 }
 .attach-status {
   margin: 0 0 8px;
@@ -259,15 +261,18 @@ function removeAtt(id: string) {
   color: var(--ds-brand);
 }
 .box {
-  background: var(--ds-page);
-  border: 1px solid var(--ds-line);
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(214, 226, 239, 0.95);
   border-radius: var(--ds-radius-lg);
   padding: 8px 10px 6px;
-  transition: border-color 0.15s var(--ds-ease);
+  box-shadow: 0 8px 28px rgba(18, 48, 84, 0.06);
+  transition: border-color 0.2s var(--ds-ease), box-shadow 0.22s var(--ds-ease),
+    background 0.2s;
 }
 .box.focused {
-  border-color: rgba(0, 138, 231, 0.45);
+  border-color: rgba(0, 138, 231, 0.5);
   background: #fff;
+  box-shadow: 0 10px 32px rgba(0, 117, 199, 0.12);
 }
 .box.editing {
   border-color: rgba(0, 138, 231, 0.55);

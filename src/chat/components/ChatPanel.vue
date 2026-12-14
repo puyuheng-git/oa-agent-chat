@@ -126,7 +126,7 @@ function onDrop(e: DragEvent) {
   height: 100%;
   max-width: 100%;
   overflow: hidden;
-  background: var(--ds-page);
+  background: transparent;
 }
 .panel.dragover {
   outline: 2px dashed rgba(0, 138, 231, 0.7);

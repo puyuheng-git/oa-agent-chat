@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Menu, Monitor, Fold } from '@element-plus/icons-vue'
+import AIBrainVisual from './AIBrainVisual.vue'
 import type { DisplayMode } from '../types'
 
 defineProps<{
@@ -29,9 +30,12 @@ const emit = defineEmits<{
       >
         <el-icon :size="20"><Menu /></el-icon>
       </button>
+      <div class="brand-mark" title="东审财税 AI">
+        <AIBrainVisual size="compact" />
+      </div>
       <div class="titles">
         <strong class="session" :title="sessionTitle || '新会话'">{{ sessionTitle || '新会话' }}</strong>
-        <span class="sub">{{ embedded ? 'OA 智能助手' : '对话工作区' }}</span>
+        <span class="sub">东审财税 · {{ embedded ? 'OA 智能助手' : '对话工作区' }}</span>
       </div>
     </div>
     <div class="right">
@@ -64,12 +68,22 @@ const emit = defineEmits<{
   align-items: center;
   justify-content: space-between;
   padding: 0 16px;
-  background: rgba(255, 255, 255, 0.86);
-  border-bottom: 1px solid var(--ds-line);
+  background: rgba(255, 255, 255, 0.62);
+  border-bottom: 1px solid rgba(220, 230, 241, 0.75);
   flex-shrink: 0;
   z-index: 5;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+}
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: rgba(234, 245, 255, 0.9);
+  border: 1px solid rgba(0, 138, 231, 0.12);
 }
 .header.embedded {
   height: 44px;
@@ -90,6 +104,7 @@ const emit = defineEmits<{
   gap: 2px;
 }
 .session {
+  font-family: var(--ds-font-display);
   font-size: 14px;
   font-weight: 650;
   color: var(--ds-title);

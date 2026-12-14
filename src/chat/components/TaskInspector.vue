@@ -133,7 +133,7 @@ async function onDownload(file: ArtifactFile) {
   width: 100%;
   height: 100%;
   min-height: 0;
-  background: #fafcfe;
+  background: transparent;
 }
 .scroll {
   flex: 1;
@@ -144,8 +144,10 @@ async function onDownload(file: ArtifactFile) {
   margin-bottom: 12px;
   padding: 12px;
   border-radius: 12px;
-  background: #fff;
-  border: 1px solid var(--ds-line);
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(220, 230, 241, 0.9);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 .sec h3 {
   margin: 0 0 10px;
