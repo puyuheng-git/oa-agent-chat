@@ -1,12 +1,22 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ASSISTANT_AVATAR_ALT, ASSISTANT_AVATAR_URL } from '../../shared/branding'
 import UserMessage from './UserMessage.vue'
 import AssistantMessage from './AssistantMessage.vue'
 import WelcomeScreen from './WelcomeScreen.vue'
+import TurnNavRail from './TurnNavRail.vue'
 import type { Reply } from '../api'
 import type { PreviewFile } from '../preview-file'
 import type { ChatMessage } from '../types'
+
+const TURN_RAIL_MIN = 3
+const PREVIEW_MAX = 24
+
+type TurnNavItem = {
+  id: string
+  index: number
+  preview: string
+}
 
 const props = defineProps<{
   messages: ChatMessage[]
@@ -26,10 +36,87 @@ const emit = defineEmits<{
 }>()
 
 const listEl = ref<HTMLElement | null>(null)
+const activeTurnId = ref<string | null>(null)
+let turnObserver: IntersectionObserver | null = null
+let suppressAutoScrollUntil = 0
+
+function turnPreview(m: ChatMessage): string {
+  const text = (m.text || '').replace(/\s+/g, ' ').trim()
+  if (text) {
+    return text.length > PREVIEW_MAX ? `${text.slice(0, PREVIEW_MAX)}…` : text
+  }
+  if (m.attachments?.length) {
+    const name = m.attachments[0]?.name?.trim()
+    return name || '附件'
+  }
+  if (m.pageAttached) return '附带页面'
+  return '（空消息）'
+}
+
+const userTurns = computed<TurnNavItem[]>(() =>
+  props.messages
+    .filter((m) => m.role === 'user')
+    .map((m, i) => ({
+      id: m.id,
+      index: i + 1,
+      preview: turnPreview(m),
+    })),
+)
+
+const showTurnRail = computed(() => userTurns.value.length >= TURN_RAIL_MIN)
 
 async function scrollToBottom(smooth = true) {
+  if (Date.now() < suppressAutoScrollUntil) return
   await nextTick()
   listEl.value?.scrollTo({ top: listEl.value.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+}
+
+function disconnectTurnObserver() {
+  turnObserver?.disconnect()
+  turnObserver = null
+}
+
+async function setupTurnObserver() {
+  disconnectTurnObserver()
+  await nextTick()
+  const root = listEl.value
+  if (!root || !showTurnRail.value) {
+    activeTurnId.value = null
+    return
+  }
+  const anchors = Array.from(root.querySelectorAll<HTMLElement>('[data-msg-role="user"]'))
+  if (!anchors.length) {
+    activeTurnId.value = null
+    return
+  }
+  if (!activeTurnId.value || !userTurns.value.some((t) => t.id === activeTurnId.value)) {
+    activeTurnId.value = userTurns.value[userTurns.value.length - 1]?.id ?? null
+  }
+  turnObserver = new IntersectionObserver(
+    (entries) => {
+      const visible = entries
+        .filter((e) => e.isIntersecting)
+        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+      const top = visible[0]?.target as HTMLElement | undefined
+      if (top?.dataset.msgId) activeTurnId.value = top.dataset.msgId
+    },
+    {
+      root,
+      rootMargin: '-8% 0px -58% 0px',
+      threshold: [0, 0.2, 0.5, 1],
+    },
+  )
+  for (const el of anchors) turnObserver.observe(el)
+}
+
+async function scrollToTurn(id: string) {
+  const root = listEl.value
+  if (!root) return
+  const el = root.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(id)}"]`)
+  if (!el) return
+  activeTurnId.value = id
+  suppressAutoScrollUntil = Date.now() + 900
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 watch(
@@ -54,64 +141,102 @@ watch(
       !!prev &&
       next[1] === prev[1] &&
       (next[2] !== prev[2] || next[3] !== prev[3] || next[4] !== prev[4] || next[5] !== prev[5])
-    void scrollToBottom(appended || streamed || next[6])
+    void scrollToBottom(appended || streamed || !!next[6])
+  },
+)
+
+watch(
+  () =>
+    props.messages
+      .filter((m) => m.role === 'user')
+      .map((m) => m.id)
+      .join('|'),
+  () => {
+    void setupTurnObserver()
   },
 )
 
 onMounted(() => {
   void scrollToBottom(false)
+  void setupTurnObserver()
 })
 
-defineExpose({ scrollToBottom })
+onBeforeUnmount(() => {
+  disconnectTurnObserver()
+})
+
+defineExpose({ scrollToBottom, scrollToTurn })
 </script>
 
 <template>
-  <main ref="listEl" class="messages">
-    <div class="column">
-      <p v-if="loading && !messages.length" class="opening">正在打开会话…</p>
-      <WelcomeScreen
-        v-else-if="!messages.length"
-        :display-name="displayName"
-        :examples="examples"
-        :skill-names="skillNames"
-        :chat-enabled="chatEnabled"
-        @example="emit('example', $event)"
-      />
+  <div class="list-shell">
+    <TurnNavRail
+      v-if="showTurnRail"
+      :turns="userTurns"
+      :active-id="activeTurnId"
+      @select="scrollToTurn"
+    />
+    <main ref="listEl" class="messages">
+      <div class="column" :class="{ 'with-rail': showTurnRail }">
+        <p v-if="loading && !messages.length" class="opening">正在打开会话…</p>
+        <WelcomeScreen
+          v-else-if="!messages.length"
+          :display-name="displayName"
+          :examples="examples"
+          :skill-names="skillNames"
+          :chat-enabled="chatEnabled"
+          @example="emit('example', $event)"
+        />
 
-      <template v-else>
-        <template v-for="m in messages" :key="m.id">
-          <UserMessage
-            v-if="m.role === 'user'"
-            :message="m"
-            @preview-file="emit('preview-file', $event)"
-          />
-          <AssistantMessage
-            v-else
-            :message="m"
-            @regenerate="emit('regenerate', m)"
-            @confirm-resolved="emit('confirmResolved', m, $event)"
-            @preview-file="emit('preview-file', $event)"
-          />
-        </template>
-
-        <div v-if="sending && !messages[messages.length - 1]?.streaming" class="thinking">
-          <div class="avatar" aria-hidden="true">
-            <img :src="ASSISTANT_AVATAR_URL" :alt="ASSISTANT_AVATAR_ALT" width="28" height="28" />
+        <template v-else>
+          <div
+            v-for="m in messages"
+            :key="m.id"
+            class="msg-anchor"
+            :data-msg-id="m.id"
+            :data-msg-role="m.role"
+          >
+            <UserMessage
+              v-if="m.role === 'user'"
+              :message="m"
+              @preview-file="emit('preview-file', $event)"
+            />
+            <AssistantMessage
+              v-else
+              :message="m"
+              @regenerate="emit('regenerate', m)"
+              @confirm-resolved="emit('confirmResolved', m, $event)"
+              @preview-file="emit('preview-file', $event)"
+            />
           </div>
-          <div class="dots" aria-label="正在理解"><span /><span /><span /></div>
-          <span class="label">{{ messages[messages.length - 1]?.progressLabel || '正在理解你的需求…' }}</span>
-        </div>
-      </template>
-    </div>
-  </main>
+
+          <div v-if="sending && !messages[messages.length - 1]?.streaming" class="thinking">
+            <div class="avatar" aria-hidden="true">
+              <img :src="ASSISTANT_AVATAR_URL" :alt="ASSISTANT_AVATAR_ALT" width="28" height="28" />
+            </div>
+            <div class="dots" aria-label="正在理解"><span /><span /><span /></div>
+            <span class="label">{{ messages[messages.length - 1]?.progressLabel || '正在理解你的需求…' }}</span>
+          </div>
+        </template>
+      </div>
+    </main>
+  </div>
 </template>
 
 <style scoped>
+.list-shell {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .messages {
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
   padding: 8px 20px 12px;
+  scroll-padding-top: 12px;
 }
 .opening {
   margin: 24px 0;
@@ -122,6 +247,12 @@ defineExpose({ scrollToBottom })
   max-width: var(--ds-chat-max);
   margin: 0 auto;
   width: 100%;
+}
+.column.with-rail {
+  padding-left: 22px;
+}
+.msg-anchor {
+  scroll-margin-top: 12px;
 }
 .thinking {
   display: flex;
@@ -180,6 +311,11 @@ defineExpose({ scrollToBottom })
   .dots span {
     animation: none;
     opacity: 0.7;
+  }
+}
+@media (max-width: 720px) {
+  .column.with-rail {
+    padding-left: 18px;
   }
 }
 </style>

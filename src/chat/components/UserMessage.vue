@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Document, Download, View } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { downloadOwnedFile, fetchOwnedFileBlob, isImageAttachment } from '../api'
@@ -7,11 +7,35 @@ import { errorMessage } from '../../shared/http'
 import { previewFromAttachment, type PreviewFile } from '../preview-file'
 import type { ChatMessage, PendingAttachment } from '../types'
 
+/** 折叠态约 8 行（15px × 1.55） */
+const COLLAPSED_MAX_PX = Math.round(15 * 1.55 * 8)
+
 const props = defineProps<{ message: ChatMessage }>()
 const emit = defineEmits<{ 'preview-file': [f: PreviewFile] }>()
 
 const previewUrls = ref<Record<string, string>>({})
 let previewLoadSeq = 0
+
+const textEl = ref<HTMLElement | null>(null)
+const expanded = ref(false)
+const overflow = ref(false)
+let textResizeObserver: ResizeObserver | null = null
+
+async function measureTextOverflow() {
+  await nextTick()
+  const el = textEl.value
+  if (!el || !props.message.text) {
+    overflow.value = false
+    return
+  }
+  // scrollHeight 在 overflow:hidden 时仍为完整内容高度
+  overflow.value = el.scrollHeight > COLLAPSED_MAX_PX + 1
+}
+
+function toggleTextExpand() {
+  expanded.value = !expanded.value
+  void measureTextOverflow()
+}
 
 function sizeLabel(n: number) {
   if (!n) return ''
@@ -80,14 +104,42 @@ watch(
   },
 )
 
+watch(
+  () => props.message.text,
+  () => {
+    expanded.value = false
+    void measureTextOverflow()
+  },
+)
+
+watch(textEl, (el, prev) => {
+  if (prev && textResizeObserver) textResizeObserver.unobserve(prev)
+  if (!el) {
+    overflow.value = false
+    return
+  }
+  if (typeof ResizeObserver !== 'undefined') {
+    if (!textResizeObserver) {
+      textResizeObserver = new ResizeObserver(() => {
+        void measureTextOverflow()
+      })
+    }
+    textResizeObserver.observe(el)
+  }
+  void measureTextOverflow()
+})
+
 onMounted(() => {
   void loadPreviews()
+  void measureTextOverflow()
 })
 
 onBeforeUnmount(() => {
   previewLoadSeq += 1
   revokeOwned(previewUrls.value)
   previewUrls.value = {}
+  textResizeObserver?.disconnect()
+  textResizeObserver = null
 })
 </script>
 
@@ -124,7 +176,21 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <div v-else class="bubble">
-      <div v-if="message.text" class="text">{{ message.text }}</div>
+      <div
+        v-if="message.text"
+        ref="textEl"
+        class="text"
+        :class="{ collapsed: !expanded, fade: overflow && !expanded }"
+      >{{ message.text }}</div>
+      <button
+        v-if="message.text && overflow"
+        type="button"
+        class="expand-btn"
+        :aria-expanded="expanded"
+        @click="toggleTextExpand"
+      >
+        {{ expanded ? '收起' : '展开全文' }}
+      </button>
       <div v-if="message.pageAttached" class="page-tag">
         <span>已附带页面</span>
         <span v-if="message.pageAttachLabel" class="page-tag-path">{{ message.pageAttachLabel }}</span>
@@ -175,6 +241,41 @@ onBeforeUnmount(() => {
   word-break: break-word;
   font-size: 15px;
   line-height: 1.55;
+}
+.text.collapsed {
+  max-height: calc(1.55em * 8);
+  overflow: hidden;
+}
+.text.fade {
+  position: relative;
+}
+.text.fade::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.2em;
+  background: linear-gradient(to bottom, rgba(0, 138, 231, 0), var(--ds-brand));
+  pointer-events: none;
+}
+.expand-btn {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.expand-btn:hover {
+  color: #fff;
 }
 .page-tag {
   margin-top: 8px;
